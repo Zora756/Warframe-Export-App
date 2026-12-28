@@ -1,0 +1,5 @@
+{
+    "name": "Warframe.Remote",
+    "includePlatforms": [ "Editor" ],
+    "autoReferenced": false
+}

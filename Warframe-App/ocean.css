@@ -1,0 +1,52 @@
+/* The water. Loaded after each page's own style, so a page still works without it. */
+:root{--bg:#06222f;--panel:#0c3142;--deep:#07293a;--line:#24596a;--text:#eaf8f7;--dim:#a6c8cd;--on:#7fe3da;--gold:#f3cf77;}
+.st{display:block;font:600 11.5px/1.35 Bahnschrift,"Arial Narrow",sans-serif;font-stretch:85%;letter-spacing:.11em;text-transform:uppercase;color:#93d3d2}
+input{accent-color:var(--on)}
+.box ol li::marker{color:var(--gold)}
+button,input,select{border-radius:8px}
+button{border-radius:14px 4px 14px 4px}
+button:hover:not(:disabled){background-color:#0d3d50}
+.box{border-radius:20px 6px 20px 6px;background:#0a2b3b}
+.care,#log .bad,#unity .bad{border-radius:0 10px 10px 0}
+
+/* The main page */
+.home{background:linear-gradient(#0f5d76,#0b4259 30%,#073049 66%,#041c30) fixed}
+.home main,.home aside{position:relative;z-index:1}
+.home aside{background:#0a2d3df5;border-left:0;padding-left:30px}
+.home aside{background-image:radial-gradient(circle at 0 14px,#07293a 9px,#1c7f8b 9.5px 13px,transparent 13.5px);background-size:14px 28px;background-repeat:repeat-y}
+.home h1{font-size:19px}#crown h1{font-size:23px}
+.waterbox{display:flex;align-items:center;gap:10px;margin-top:4px;flex-wrap:wrap}
+.water{padding:4px 12px;font-size:13px}.water::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;border:2px solid currentColor}
+.water[aria-pressed=true]{border-color:var(--on);color:var(--on)}.water[aria-pressed=true]::before{background:currentColor}
+#tabs button{background:#07293add}#tabs button[aria-pressed=true]{background:#0f4557;box-shadow:inset 0 -3px var(--on)}
+#crown p,#about,.home #empty{color:#d3e9ea}#crown .st{color:#b9eeeb}
+#find,#side button{background:#07293ae6}
+.item{background:#0c3345e6;border-radius:26px 8px 26px 8px;border-color:#1f5265}
+.item img,.item i{border-radius:50%;background:radial-gradient(circle at 38% 30%,#2b7d8d,#0f4358 62%,#0a3142)}
+.item[aria-pressed=true]{background:#0f4a5c;box-shadow:inset 0 0 0 1px var(--on)}
+#tabs .st{font-size:10.5px;letter-spacing:.07em}.item .st{font-size:10.5px;color:var(--gold)}
+#go{background:linear-gradient(#9af0e4,#5fcfca);border-radius:22px 6px 22px 6px;font-size:16px}
+#go:hover:not(:disabled){background-color:#b9fff5}
+.home aside::-webkit-scrollbar,#list::-webkit-scrollbar{width:12px}
+.home aside,#list{scrollbar-color:#2b7585 transparent}
+.fineprint{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:6px;font-size:13.5px;color:var(--dim)}
+
+#sea{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+#sea i{position:absolute;display:block}
+.ray{top:-20%;height:110%;width:13%;transform:rotate(14deg);background:linear-gradient(#bff6ee1c,#bff6ee00 80%);animation:ray 13s ease-in-out infinite alternate}
+.ray:nth-child(1){left:12%}.ray:nth-child(2){left:33%;width:7%;animation-delay:-5s}.ray:nth-child(3){left:52%;width:18%;animation-delay:-9s}
+@keyframes ray{from{opacity:.45;transform:rotate(14deg)}to{opacity:1;transform:translateX(30px) rotate(14deg)}}
+/* While Blender or Unity works the light holds still, so the PC is left to them. */
+.working .ray{animation-play-state:paused}
+.still .ray{animation:none}
+@media(prefers-reduced-motion:reduce){.ray{animation:none}}
+@media(max-width:800px){.home{background-attachment:scroll}}
+
+/* The color and movement pages. All the decoration stays in the panel; the area around the model is plain gray. */
+.workshop aside{border-right:0;background-repeat:repeat-y;padding-right:28px;background-position:100% 0;scrollbar-color:#2b7585 transparent;scrollbar-width:thin;scrollbar-gutter:stable;background-size:14px 28px;background-image:radial-gradient(circle at 14px 14px,#07293a 9px,#1c7f8b 9.5px 13px,transparent 13.5px)}
+.st.paint{color:#0b171c;font-size:12.5px;width:max-content}
+.masthead{display:grid;gap:4px}
+.workshop aside :is(button,input,select):not(.slot,.part){background-color:#07293a}
+.workshop #save{background:linear-gradient(#9af0e4,#5fcfca);}
+.workshop #grid button,.workshop #grid{border-radius:2px}
+.notice{margin:0;box-sizing:border-box;min-height:100vh;height:auto;display:grid;place-content:center;justify-items:center;gap:18px;padding:30px;text-align:center;color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif}.notice p{max-width:60ch;margin:0}

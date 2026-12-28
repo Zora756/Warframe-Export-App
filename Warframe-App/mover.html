@@ -1,0 +1,106 @@
+<script>
+// Added by the app to the colour picker page: move accessories and see it live.
+{
+"use strict";
+const TITLES={signa:"Signa",syandana:"Syandana",chest:"Chest",shoulders_left:"Left shoulder",shoulders_right:"Right shoulder",legs_left:"Left leg",legs_right:"Right leg",front_sigil:"Front sigil",back_sigil:"Back sigil",badges_left:"Left badge",badges_right:"Right badge"};
+const mark=t=>{const e=document.createElement("span");e.className="st";e.textContent=t;return e};
+const HINTS={x:"Middle is 0.50",y:"Same scale as in the game",size:"Scale. Sigils only",turn:"Rotation. Sigils only"};
+const sigil=k=>k==="front_sigil"||k==="back_sigil";
+const start={},now={},movable=MODEL.movable||[];
+for(const k of movable){const s=(MODEL.places||{})[k]||{};start[k]={x:s.x??.5,y:s.y??.5};if(sigil(k)){start[k].size=s.size??1;start[k].turn=s.turn??0;if(s.color)start[k].color=s.color}now[k]={...start[k]}}
+window.places=now;
+$("title").textContent=MODEL.name;
+$("load").textContent="Open saved colors";
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const box=el("div");box.style.cssText="display:grid;gap:8px";
+$("title").after(box);
+if(!movable.length)box.append(el("p",{textContent:"Nothing to move here, because this outfit has no accessories on. If you have added a signa, syandana, armor, sigil or badge since, press Colors and positions in the app again."}));
+else{
+  const pick=el("select"),rows={};
+  for(const k of movable)pick.add(new Option(TITLES[k]||k,k));
+  const ENDS={x:[0,1,.01],y:[0,1,.01],size:[.25,2,.01],turn:[-180,180,1]};
+  const show=()=>{const at=now[pick.value],s=sigil(pick.value);
+    for(const a in ENDS){rows[a].box.hidden=!s&&a!=="x"&&a!=="y";if(at[a]===undefined)continue;
+      for(const i of rows[a])if(document.activeElement!==i||i.type==="range")i.value=i.type==="range"||a==="turn"?at[a]:at[a].toFixed(2)}
+    tint.hidden=!s;if(s){ink.value=(at.color||"#ffffff").toLowerCase();plain.textContent=at.color?"Use its own color":"It has its own color";plain.disabled=!at.color}
+    draw()};
+  const set=(a,v)=>{v=Number(v);if(!Number.isFinite(v))return;const [lo,hi]=ENDS[a];now[pick.value][a]=Math.round(Math.max(lo,Math.min(hi,v))*100)/100;say("");show()};
+  const ink=el("input",{type:"color"}),plain=el("button",{type:"button"}),tint=el("label",{},"Sigil color",(r=>{r.className="row";return r})(el("div",{},ink,plain)));
+  ink.oninput=()=>{now[pick.value].color=ink.value.toUpperCase();say("");show()};plain.onclick=()=>{delete now[pick.value].color;say("");show()};
+  box.className="box";box.append(mark("Positions. Optional"),el("label",{},"Move a piece",pick),el("p",{textContent:"Choose a piece, then slide it and watch it move on the right. 0.50 is where the game puts it. Each side of the shoulders, legs and badges moves by itself."}));
+  for(const [a,text] of [["x","X: side to side"],["y","Y: 0 is highest, 1 is lowest"],["size","Size: 1 is the game's own"],["turn","Turn, in degrees"]]){
+    const [min,max,step]=ENDS[a],slide=el("input",{type:"range",min,max,step}),type=el("input",{type:"number",min,max,step});
+    slide.oninput=()=>set(a,slide.value);type.oninput=()=>{if(type.value!=="")set(a,type.value)};type.onblur=show;
+    slide.style.padding="0";type.style.cssText="flex:0 0 78px";slide.setAttribute("aria-label",text+" slider");
+    rows[a]=[slide,type];rows[a].box=el("label",{},text,(r=>{r.className="row";return r})(el("div",{},slide,type)),mark(HINTS[a]));box.append(rows[a].box);
+  }
+  box.append(tint);
+  box.append(el("button",{textContent:"Back to the middle (0.50, 0.50)",onclick:()=>{now[pick.value]=sigil(pick.value)?{...now[pick.value],x:.5,y:.5}:{x:.5,y:.5};show()}}));
+  pick.onchange=show;setTimeout(show);
+}
+// How far a piece is from where it was when this page was made.
+const shift=k=>{if(!now[k])return null;const dx=now[k].x-start[k].x,dy=now[k].y-start[k].y;if(!dx&&!dy)return null;
+  const [X,Y]=(MODEL.axes||{})[k]||[[.2,0,0],[0,0,-.2]];return X.map((v,i)=>v*dx+Y[i]*dy)};
+// A moved sigil is laid on the skin at its new spot. The page drops its copy of the shapes
+// once they are loaded, so keep the text of them now.
+const shapes=MODEL.parts.map(p=>({part:p,p:p.p,n:p.n,t:p.t,i:p.i})),laid={};
+const floats=s=>new Float32Array(bytes(s)),ints=s=>new Uint32Array(bytes(s));
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function lay(k,d,[c,r,u,n],s,t){
+  const mine=shapes.find(x=>x.part.piece===k);if(!mine||!mine.p)return null;
+  const C=Math.cos(t),S=Math.sin(t),P=floats(mine.p),N=floats(mine.n),T=floats(mine.t),I=ints(mine.i),mid=c.map((v,i)=>v+d[i]);
+  // Size and turn about the middle, then move.
+  const spot=i=>{const o=[P[i*3]-c[0],P[i*3+1]-c[1],P[i*3+2]-c[2]],a=dot(o,r),b=dot(o,u),x=s*(C*a-S*b),y=s*(S*a+C*b);
+    return[0,1,2].map(j=>mid[j]+r[j]*x+u[j]*y+n[j]*dot(o,n))};
+  // The skin near the new spot, as flat triangles seen from the front of the picture.
+  const reach=.2*s+.1,near=[];
+  for(const x of shapes){if(x.part.fade||sigil(x.part.piece||"")||!x.p)continue;
+    const Q=floats(x.p),J=ints(x.i);
+    for(let f=0;f<J.length;f+=3){const v=[0,1,2].map(q=>{const i=J[f+q]*3,o=[Q[i]-mid[0],Q[i+1]-mid[1],Q[i+2]-mid[2]];return[dot(o,r),dot(o,u),dot(o,n)]});
+      if(v.every(q=>q[0]>reach)||v.every(q=>q[0]<-reach)||v.every(q=>q[1]>reach)||v.every(q=>q[1]<-reach)||v.every(q=>Math.abs(q[2])>.25))continue;
+      near.push(v)}}
+  const height=(a,b)=>{let best=null;
+    for(const [p,q,w] of near){const den=(q[1]-w[1])*(p[0]-w[0])+(w[0]-q[0])*(p[1]-w[1]);if(Math.abs(den)<1e-12)continue;
+      const l=((q[1]-w[1])*(a-w[0])+(w[0]-q[0])*(b-w[1]))/den,m=((w[1]-p[1])*(a-w[0])+(p[0]-w[0])*(b-w[1]))/den,z=1-l-m;
+      if(l<-1e-4||m<-1e-4||z<-1e-4)continue;const h=l*p[2]+m*q[2]+z*w[2];if(Math.abs(h)<.25&&(best===null||h>best))best=h}
+    return best};
+  const out={p:[],n:[],t:[]};
+  const corner=i=>({p:spot(i),n:[N[i*3],N[i*3+1],N[i*3+2]],t:[T[i*2],T[i*2+1]]});
+  const half=(a,b)=>({p:a.p.map((v,i)=>(v+b.p[i])/2),n:a.n.map((v,i)=>(v+b.n[i])/2),t:a.t.map((v,i)=>(v+b.t[i])/2)});
+  const long=(a,b)=>Math.hypot(a.p[0]-b.p[0],a.p[1]-b.p[1],a.p[2]-b.p[2])>.012;
+  function add(a,b,c_,depth){
+    if(depth<4&&(long(a,b)||long(b,c_)||long(c_,a))){const x=half(a,b),y=half(b,c_),z=half(c_,a);
+      add(a,x,z,depth+1);add(x,b,y,depth+1);add(z,y,c_,depth+1);add(x,y,z,depth+1);return}
+    for(const v of [a,b,c_]){const o=v.p.map((q,i)=>q-mid[i]),x=dot(o,r),y=dot(o,u),h=height(x,y),z=h===null?dot(o,n):h+.003;
+      out.p.push(...[0,1,2].map(j=>mid[j]+r[j]*x+u[j]*y+n[j]*z));out.n.push(...v.n);out.t.push(...v.t)}}
+  for(let f=0;f<I.length;f+=3)add(corner(I[f]),corner(I[f+1]),corner(I[f+2]),0);
+  return out}
+function relaid(k,d,flat,s,t){
+  const key=[d,s,t].join(),old=laid[k];if(old&&old.key===key)return old;
+  const got=lay(k,d||[0,0,0],flat,s,t);if(!got)return null;
+  const made=old||{vao:gl.createVertexArray(),buffers:{}};bindNow(made.vao);
+  for(const [name,size] of [["p",3],["n",3],["t",2]]){const l=gl.getAttribLocation(prog,name);made.buffers[name]??=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,made.buffers[name]);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(got[name]),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,gl.FLOAT,false,0,0)}
+  made.buffers.i??=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,made.buffers.i);
+  made.count=got.p.length/3;gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,Uint32Array.from({length:made.count},(_,i)=>i),gl.DYNAMIC_DRAW);
+  made.key=key;return laid[k]=made}
+let bindNow;
+if(gl){
+  let base=null,swap=null;const send=gl.uniformMatrix4fv.bind(gl),bind=gl.bindVertexArray.bind(gl),draw=gl.drawElements.bind(gl);bindNow=bind;
+  gl.drawElements=(mode,count,type,at)=>draw(mode,swap?swap.count:count,type,at);
+  gl.uniformMatrix4fv=(where,flip,m)=>{base=m;send(where,flip,m)};
+  gl.bindVertexArray=v=>{bind(v);swap=null;if(!base||!v)return;
+    const k=MODEL.parts.find(p=>p.vao===v)?.piece,d=shift(k);let m=[...base];
+    if(d)for(let i=0;i<3;i++)m[12+i]+=m[i]*d[0]+m[4+i]*d[1]+m[8+i]*d[2];
+    const f=(MODEL.flat||{})[k];gl.enable(gl.DEPTH_TEST);
+    if(f&&sigil(k)){
+      const s=now[k].size/start[k].size,t=-(now[k].turn-start[k].turn)*Math.PI/180;
+      if(d||s!==1||t){swap=relaid(k,d,f,s,t);if(swap){bind(swap.vao);m=[...base]}}
+      if(now[k].color){const c=lin(now[k].color);gl.uniform3fv(U.tint,[c,c,c,c].flat());gl.uniform3fv(U.base,c)}
+    }
+    send(U.m,false,m)};
+}
+for(const p of document.querySelectorAll("aside>p"))if(p.textContent.startsWith("Save as"))p.textContent="Save keeps the colors and the positions for this warframe, in the app itself. Then go back to the app and press Export: an export you already made keeps its old colors, and so does Unity. The 3D view is a preview, so the light and shine differ a little from the game and from VRChat.";
+$("save").textContent="Save";
+}
+</script>

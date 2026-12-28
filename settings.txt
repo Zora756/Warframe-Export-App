@@ -1,0 +1,10 @@
+# Leave this alone unless the app says it cannot find something.
+# Write the path after the = sign, with no quotes needed. Lines starting with # are notes.
+# The folder Warframe is installed in (the one that holds Cache.Windows):
+warframe=
+# The folder Blender 4.3 is installed in:
+blender=
+# The extractor program, if you keep it outside the Tools folder:
+extractor=
+# Change only if another program already uses port 8765:
+port=

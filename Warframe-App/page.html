@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warframe export</title>
+<style>
+:root{--bg:#0b171c;--panel:#12242b;--deep:#0e1c22;--line:#274049;--text:#e4f0f1;--dim:#93adb3;--on:#7fd6d3;--bad:#f0a58f}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:1fr minmax(340px,430px);background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+h1{font-size:18px;font-weight:600;margin:0}
+/* Stencils: small painted labels beside what they name. Real warnings use .care or .bad instead. */
+.st{display:block;font:600 11.5px/1.35 Bahnschrift,"Arial Narrow",sans-serif;font-stretch:85%;letter-spacing:.11em;text-transform:uppercase;color:#86bfbf}
+.st.arrow::before{content:"";display:inline-block;margin-right:7px;border:4px solid transparent;border-left:7px solid currentColor;border-right:0}
+.care{border-left:4px solid var(--bad);background:#f0a58f1c;padding:8px 11px;color:var(--text)}
+#crown{padding:16px 20px 0;display:grid;gap:4px}#about{padding:12px 20px 0;color:var(--dim);max-width:115ch}
+#crown p{max-width:115ch}.box a{color:var(--on)}
+.ctl{display:grid;gap:6px}.box{border:1px solid var(--line);border-radius:4px;padding:12px;display:grid;gap:8px}
+.box ol{margin:0;padding-left:20px;color:var(--dim)}
+#tabs .st{font-size:10.5px;letter-spacing:.07em}
+p{margin:0}
+button,input,select{font:inherit;color:inherit;background:var(--deep);border:1px solid var(--line);border-radius:4px;padding:8px 12px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--on)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+#tabs{display:flex;flex-wrap:wrap;gap:6px;padding:16px 20px 0}
+#tabs button[aria-pressed=true]{border-color:var(--on);color:var(--on)}
+#side{display:flex;gap:6px;padding:12px 20px 0}#side[hidden]{display:none}
+#side button[aria-pressed=true]{border-color:var(--on);color:var(--on)}
+#find{margin:12px 20px;padding:9px 12px}
+#list{flex:1;overflow:auto;padding:4px 20px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;align-content:start}
+.item{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px;text-align:center;background:var(--panel);font-size:14px;line-height:1.3}
+.item img,.item i{width:96px;height:96px;object-fit:contain}
+.item[aria-pressed=true]{border-color:var(--on);box-shadow:inset 0 0 0 1px var(--on)}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:18px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+#worn{display:grid;gap:2px}
+#worn button{display:grid;grid-template-columns:86px 1fr;gap:8px;text-align:left;background:none;border-color:transparent;padding:5px 8px;width:100%}
+#worn button:hover{border-color:var(--line)}
+#worn span:first-child{color:var(--dim)}
+#worn .none{color:var(--dim)}
+label{display:grid;gap:4px;color:var(--dim)}label input,label select{color:var(--text);width:100%}
+label.tick{display:flex;align-items:center;gap:8px;color:var(--text)}label.tick input{width:18px;height:18px;margin:0;accent-color:var(--on)}
+[hidden],label[hidden]{display:none}
+#go{background:var(--on);color:#06201f;border-color:var(--on);font-weight:600;padding:11px}
+#game{padding:10px 12px;border:2px solid var(--bad);border-radius:4px;color:var(--bad)}#log .bad,#unity .bad{border-left:4px solid var(--bad);background:#f0a58f1c;padding:8px 11px}
+#log{display:grid;gap:4px;color:var(--dim)}
+#log .now{color:var(--on)}#log .bad{color:var(--bad)}#log .good{color:var(--text)}
+#log p,#unity p{overflow-wrap:anywhere}
+#next{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}#next h2{font-size:15px;font-weight:600;margin:0}#help{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}#help p{margin:0}
+#unity{display:grid;gap:4px;color:var(--dim)}#unity .bad{color:var(--bad)}#unity .good{color:var(--text)}#unity img{width:100%;border-radius:4px}
+.quiet{color:var(--dim)}
+#empty{grid-column:1/-1;color:var(--dim);padding:20px 0}
+@media(max-width:800px){body{grid-template-columns:1fr;height:auto}#list{max-height:60vh}aside{border:0}}
+</style><link rel="stylesheet" href="/ocean.css"></head><body class="home"><script src="/ocean.js"></script>
+<main>
+<div id="crown"><h1>Warframe export <span class="quiet" style="font-size:13px;font-weight:400">0.9.0 beta</span></h1>
+<p class="quiet">Choose a warframe in the first tab, dress it with the others, then work down the panel on the right. The app only ever reads the game's files and never changes them.</p>
+<span class="st arrow">Start here. Tabs run left to right</span></div>
+<div id="tabs" role="group" aria-label="What to choose"></div>
+<div id="side" role="group" aria-label="Which side" hidden></div>
+<p id="about"></p>
+<input id="find" type="search" placeholder="Search this tab. Any part of a name will do" aria-label="Search" autocomplete="off">
+<div id="list"></div>
+</main>
+<aside>
+<p id="game" role="alert" hidden></p>
+<div class="box">
+<span class="st">Order of work. Press a name to go there</span>
+<ol><li>Dress the warframe with the tabs.</li><li><a href="#colours">Colors and positions</a>, if you want to change them.</li><li><a href="#go">Export</a>. This one is never optional.</li><li><a href="#movement">Check movement</a>, if anything on it should sway differently.</li><li><a href="#bring">Send to Unity</a>. The very first time, <a href="#setup">Set up Unity</a> before it.</li><li><a href="#film">Test it</a>, or make the <a href="#quest">Quest version</a>, or both.</li><li>Upload it yourself, in Unity's VRChat SDK window. The app never uploads anything.</li></ol>
+</div>
+<div class="ctl">
+<h1>Your outfit</h1>
+<span class="st arrow">Press any line to jump to its tab</span>
+<div id="worn"></div>
+<p class="quiet">Everything you have on so far. The app writes this down when you press Export or Colors and positions, so press one of them before you close the page, or those choices are lost.</p>
+</div>
+<div class="box">
+<span class="st">Rank gauge. Read only</span>
+<p id="forecast" role="status"></p>
+<p class="quiet">VRChat ranks how heavy an avatar is for everybody who has to look at it. Good is light. Medium is a little heavier. Poor and Very Poor are heavy, and people on Quest and phones don't see those unless they choose to.</p>
+<p class="quiet">Two things here cost you rank: more than 70,000 triangles is Very Poor on PC, and every menu button after the first makes it Medium. Bones, swaying parts, materials and textures are kept within Good for you. This line is a forecast from what you have picked. The real rank is measured in Unity, and shows up here after Send to Unity.</p>
+</div>
+<label id="decalRow" hidden><input id="decals" type="checkbox"></label>
+<div class="ctl"><label>Detail level<select id="level"></select></label>
+<span class="st">Level 1: full detail. Level 5: lightest</span>
+<p class="quiet">How finely the warframe is cut. These are the game's own lighter versions. Level 3 is a good place to begin; a smaller number is sharper, a bigger number is lighter. At levels 4 and 5 the hands can turn out simpler, and the app tells you when that happens.</p>
+<p class="quiet">After an export, this list shows how many triangles the same outfit has at every level. A few rigid pieces come in full detail only, and the app names those too.</p></div>
+<div class="ctl"><label>Triangle budget<input id="budget" type="number" min="5000" max="500000" step="1000" value="70000"></label>
+<span class="st">Max load 70,000</span>
+<p class="quiet">The most triangles the export may have. VRChat on PC rates an avatar Very Poor above 70,000, so leave this alone unless you have a reason. If the chosen level is still over the budget, it is simplified further, accessories first, so the warframe keeps its looks the longest.</p></div>
+<div class="ctl"><button id="colours">Colors and positions</button>
+<span class="st arrow">Paint shop. Optional</span>
+<p class="quiet">Opens a page with this outfit in 3D, where you change its colors and move its accessories, sigils and badges. It builds a fresh preview first, so give it a moment. Save there, then come back here.</p>
+<p class="care">Saving colors does not change an export you already made. Press Export again afterward, because Send to Unity always takes the newest export.</p></div>
+<div class="ctl"><button id="go">Export</button>
+<span class="st arrow">Press here. This makes the avatar</span>
+<p class="quiet">Builds the finished warframe from everything above and puts it in a new folder inside Rigged. Older exports stay where they are, so you can always go back to one. A fully dressed warframe takes about half a minute. The steps show right below while it works, and the folder is named there at the end.</p>
+<p class="care">Close Warframe and its launcher first. The app won't read the game's files while either is open, and it stops if one opens halfway through.</p></div>
+<div id="log" role="status"></div>
+<section id="next">
+<h2>After the export</h2>
+<span class="st arrow">Work downward from here</span>
+<p id="latest" class="quiet">No export yet. The buttons below become available when there is one.</p>
+<div id="unity" role="status"></div>
+<div class="box"><button id="movement" disabled>Check movement</button>
+<span class="st">Moving parts. Optional</span>
+<p class="quiet">Opens a page where the loose parts sway in front of you. Make each one stiffer or floppier, choose which pieces get a button in your VRChat menu, and set where your eyes are. Skip it and the export's own guesses are used, which are usually fine: ribbons and capes trail, skirts swing, and solid pieces hold still.</p>
+<p class="quiet">Save there before you press Send to Unity. Your choices belong to this one export; a newer export starts from the guesses again, and Open saved on that page brings back my_movement.json from the older export's folder.</p></div>
+<div class="box"><button id="setup">Set up Unity</button>
+<span class="st">First time only</span>
+<p class="quiet">Makes a Unity project named Warframe-Unity beside this app and opens it. Skip it if Send to Unity already works for you. It needs Unity 2022.3.22f1 and the VRChat SDK on this PC, and tells you if either is missing.</p>
+<p class="quiet">The first start takes several minutes. When Unity is up, open its menu VRChat SDK, Show Control Panel, and sign in there. This app never asks for your password.</p></div>
+<div class="box"><button id="bring" disabled>Send to Unity</button>
+<span class="st">Hands off while Unity works</span>
+<p class="quiet">Takes the newest export into Unity and turns it into a VRChat avatar, with its movement, menu buttons, viewpoint and a portrait for the thumbnail. Starts Unity if it is closed. When it's done, a picture and the real VRChat rank appear at the top of this section.</p>
+<p class="care">Finish any upload first. This button switches Unity to a different scene, and it replaces the scene the app made for the same warframe before.</p>
+<p class="care">The new avatar has no VRChat ID, so uploading it makes a second avatar. To update one you already uploaded instead: in Unity's VRChat SDK window, open Content Manager and press Copy ID beside it. Then click the warframe in the scene, find Pipeline Manager in the Inspector, paste the ID and press Attach. Do that before you upload.</p></div>
+<div class="box"><button id="film" disabled>Test movement in Unity</button>
+<span class="st">Do not touch Unity while filming</span>
+<p class="quiet">Has the warframe you brought into Unity last stand, walk, run, sit and dance, films it from both sides, and opens the film in your browser. A fine way to catch a skirt passing through a knee. Filming takes about a minute. Skip it if you already like how it moves.</p>
+<p class="care">Close VRChat and SteamVR first, and leave Unity alone until the film opens.</p></div>
+<div class="box"><button id="build" disabled>Build VRChat test</button>
+<span class="st">Local test. Not uploaded</span>
+<p class="quiet">Builds the warframe you brought into Unity last so you can wear it in VRChat yourself. Look there under Avatars, Other. It stays on this PC and is never uploaded. Unity's VRChat SDK window has to be open and signed in.</p>
+<p class="quiet">If Build for Quest was the last thing you pressed, press Send to Unity again first, or you will be testing the Quest version. When you are happy with it, press Build & Publish in the VRChat SDK window to upload it for real.</p></div>
+<div class="box"><button id="quest" disabled title="A lighter copy of the newest export, for Quest and phones">Build for Quest</button>
+<span class="st">Light version. Quest and phones</span>
+<p class="quiet">Makes a lighter copy of the newest export and brings it into Unity, in a scene of its own. It aims for Medium, which Quest and phones show by default: 15,000 triangles at most and one picture for all its colors. A nebula is left out and its area keeps the plain color. Skip it if you only need the avatar on PC.</p>
+<p class="care">Close VRChat and SteamVR first, and finish any upload. This switches Unity's scene too.</p>
+<p class="care">This avatar has no VRChat ID either. For one avatar that works on both, upload the PC version first and copy its ID in Content Manager. Then paste it into the Quest version's Pipeline Manager, press Attach, choose Android as the platform in the VRChat SDK window, and upload.</p></div>
+</section>
+<div id="help">
+<span class="st">Emergency handle. Use if anything goes wrong</span>
+<button id="trouble">Make a trouble report</button>
+<p class="quiet">Writes one text file with what went wrong, the outfit, its colors and the last messages from Blender and Unity, then shows you where it is. It holds none of the game's files and isn't sent to anyone. Give it to whoever is helping you.</p>
+<p id="troubleNote" role="status"></p>
+</div>
+<span class="st">Keep the black window open. That window is the app</span>
+<div class="fineprint">
+<span class="st">Unofficial fan work</span>
+<p>This app is made by fans. Digital Extremes, who make Warframe, did not make, check or endorse it. Warframe, its characters and everything you export from it belong to them.</p>
+</div>
+</aside>
+<script>
+"use strict";
+if(window.sea){sea.light();document.getElementById("crown").append(sea.toggle())}
+const KEY="/*KEY*/",$=id=>document.getElementById(id);
+let data=null,tab="frame",choice={},outfits={},side="both",game=null,busy=false,wasBusy=false;
+const make=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const frame=()=>data.frames.find(f=>f.id===choice.frame);
+const tabs=()=>[["frame","Warframe"],["skin","Look"],["helmet","Helmet"],...data.slots.map(s=>[s.id,s.title]),["extras","Extra parts"]];
+// What each tab says about itself: its stencil, and the longer words under the tabs.
+const TABS={
+  frame:["Start here","Choose a warframe. Every warframe keeps its own outfit, colors and positions, so trying on another one never spoils this one. A few enemies are in this list too. They wear only their own things, so the accessory tabs disappear for them."],
+  skin:["Body and skin","The warframe's whole body, in every look the game has for it. Changing it also puts on the helmet that belongs with it, and clears the extra parts, because those come from one look only."],
+  helmet:["Head","The helmets made for this warframe. The one that matches the look is already on, so come here only if you want a different one. It takes its colors from the Body group. Press the one it wears to take it off again."],
+  shoulders:["Left and right","Shoulder armor. Use the buttons above to dress both sides or just one, so the two can be different. Some pieces are made for one side only, and their card says which."],
+  chest:["One piece","Armor for the chest. Press a piece to put it on, and press it again or choose None to take it off. A front sigil is laid on top of it, just as the game does. Its colors are in the Attachments group on the Colors and positions page."],
+  legs:["Left and right","Leg armor. Use the buttons above to dress both sides or just one, so the two can be different. Each side can be moved by itself on the Colors and positions page, and the colors are in the Attachments group."],
+  syandana:["Mind the hem","The cape, scarf or ribbon at the back. It has its own group of colors, and Check movement shows how it sways once you have an export. That is also where you make it stiffer if it passes through the legs."],
+  signa:["By the head","The ornament that floats at the head. You can move it on the Colors and positions page, with sliders like the game's own, where 0.50 is the middle."],
+  badges:["Shoulder mount","Small emblems worn on the shoulders. Use the buttons above to put the same one on both, or a different one on each side. They can be moved on the Colors and positions page."],
+  front_sigil:["Paint area: chest","A mark laid on the chest, where the game puts it on this warframe. Its place, size, turn and color can all be changed on the Colors and positions page."],
+  back_sigil:["Paint area: back","A mark laid on the back, where the game puts it on this warframe. Its place, size, turn and color can be changed on the Colors and positions page."],
+  extras:["Off until checked","Leftover pieces found in this warframe's own files, such as claws or a tail that only an ability shows. In VRChat each one starts hidden and gets a menu button. The first button keeps the avatar at Good; more than one makes it Medium."]};
+const sided=id=>data.sided.includes(id);
+const sideKeys=(id,s=side)=>(s==="both"?["left","right"]:[s]).map(x=>id+"_"+x);
+// Every thing that can be worn: [its name in the choice, tab, title, side]
+const wear=()=>tabs().flatMap(([id,title])=>sided(id)?["left","right"].map(s=>[id+"_"+s,id,(s==="left"?"Left ":"Right ")+title.toLowerCase().replace(/s$/,""),s]):[[id,id,title,"both"]]);
+function options(id){
+  if(id==="frame")return data.frames;
+  if(id==="skin")return frame()?.skins||[];
+  if(id==="helmet")return frame()?.helmets||[];
+  if(id==="extras")return [];
+  return data.slots.find(s=>s.id===id).items;
+}
+// Leftover pieces in the warframe's own files. They are looked up when needed.
+const extras={};
+const extrasKey=()=>choice.frame+" "+choice.skin;
+const ticked=()=>(choice.extras||"").split("|").filter(Boolean);
+async function getExtras(){
+  const key=extrasKey();if(extras[key]&&!extras[key].error)return;
+  extras[key]={};
+  try{const r=await fetch("/api/extras?frame="+encodeURIComponent(choice.frame)+"&skin="+encodeURIComponent(choice.skin));extras[key]=await r.json()}
+  catch(e){extras[key]={error:"The app didn't answer. Open this tab again. If that doesn't help, see whether its black window is still open."}}
+  const fits=(extras[key].items||[]).filter(o=>o.fits).map(o=>o.id);
+  if(extras[key].items&&key===extrasKey()&&choice.extras){const keep=ticked().filter(id=>fits.includes(id));if(keep.length)choice.extras=keep.join("|");else delete choice.extras}
+  worn();if(tab==="extras")list();
+}
+function extraCards(){
+  const got=extras[extrasKey()];
+  if(!got||!got.items){if(!got)getExtras();return [make("p",{id:"empty",textContent:got?.error||"Looking through this warframe's files…"})]}
+  if(!got.items.length)return [make("p",{id:"empty",textContent:"This warframe has no extra parts. That is common, and nothing is missing from it."})];
+  return [make("p",{id:"empty",textContent:"Check a piece to bring it along. If you would rather have it always there, or left off after all, Check movement can change that after the export. A gray one can't be used, because the game doesn't say where it goes."}),
+    ...got.items.map(o=>{const box=make("input",{type:"checkbox",checked:ticked().includes(o.id),disabled:!o.fits});
+      box.onchange=()=>{const now=ticked().filter(x=>x!==o.id);if(box.checked)now.push(o.id);if(now.length)choice.extras=now.join("|");else delete choice.extras;worn()};
+      const row=make("label",{className:"tick"},box,o.name+(o.fits?"":" (not supported: the game doesn't say where it goes)"));row.style.gridColumn="1/-1";if(!o.fits)row.style.color="var(--dim)";return row})];
+}
+const named=(key,id=key)=>options(id).find(o=>o.id===choice[key])?.name;
+function setFrame(id){
+  if(id===choice.frame)return;
+  if(choice.frame)outfits[choice.frame]=choice;  // every warframe keeps its own outfit
+  const f=data.frames.find(x=>x.id===id),old=outfits[id];choice=old?{...old}:{frame:id};
+  for(const [k,id] of wear())if(id!=="extras"&&choice[k]&&!named(k,id))delete choice[k];
+  if(!choice.skin)setSkin(f.skin||f.skins[0]?.id);
+}
+function setSkin(id){
+  if(choice.skin!==id)delete choice.extras;
+  choice.skin=id;const s=frame().skins.find(x=>x.id===id);if(s?.helmet)choice.helmet=s.helmet;else delete choice.helmet;
+}
+function pick(id){
+  if(tab==="frame")setFrame(id);else if(tab==="skin")setSkin(id);
+  else if(sided(tab)){
+    const has=id?options(tab).find(o=>o.id===id).sides:["left","right"],keys=sideKeys(tab).filter(k=>has.some(s=>k.endsWith("_"+s)));
+    const off=!id||keys.every(k=>choice[k]===id);
+    for(const k of keys)if(off)delete choice[k];else choice[k]=id;
+  }else if(id&&choice[tab]!==id)choice[tab]=id;else delete choice[tab];
+  worn();list();
+}
+function worn(){
+  const moved=data.saved.places[choice.frame]||{};
+  const enemy=frame()?.enemy,own=id=>!enemy||id==="frame"||id==="skin";  // an enemy wears only its own things
+  $("worn").replaceChildren(...wear().filter(([,id])=>own(id)).map(([key,id,title,s])=>{
+    const at=moved[key],off=at&&(at.x!==.5||at.y!==.5);
+    const name=(n=>n&&off?`${n} (X ${at.x.toFixed(2)}, Y ${at.y.toFixed(2)})`:n)(named(key,id)),b=make("button",{},make("span",{textContent:title}),make("span",{textContent:name||"None",className:name?"":"none"}));
+    if(id==="extras"){const on=ticked(),got=extras[extrasKey()],n=b.lastChild;if(on.length){if(!got)getExtras();n.className="";n.textContent=on.map(x=>(got?.items||[]).find(o=>o.id===x)?.name).filter(Boolean).join(", ")||`${on.length} chosen`}}
+    b.onclick=()=>openTab(id,s);return b}));
+  for(const b of $("tabs").children){b.setAttribute("aria-pressed",b.dataset.id===tab);b.hidden=!own(b.dataset.id)}
+  $("about").textContent=TABS[tab]?.[1]||"";
+  forecast();levels();$("decalRow").hidden=true;
+  buttons();
+}
+// VRChat's rank for what is chosen now. The export brings bones, swaying parts, materials and textures
+// within Good by itself, so what can still lower it is the triangle budget and the number of menu buttons.
+function forecast(){
+  const got=extras[extrasKey()],names=new Set(ticked().map(x=>(got?.items||[]).find(o=>o.id===x)?.name||x)),n=names.size;
+  const heavy=Number($("budget").value)>70000,pieces=wear().filter(([k])=>!["frame","skin","extras"].includes(k)&&choice[k]).length;
+  const rank=heavy?"could be Very Poor":n>1?"Medium":"Good";
+  const why=heavy?"The triangle budget is above 70,000, and an avatar that uses more than that is Very Poor on PC.":n>1?n+" extra parts need "+n+" menu buttons, and Good allows one. Leave some off if you want Good back."
+    :pieces>5?"With this many pieces on, some materials share one picture and textures may get smaller.":"More than one menu button would make it Medium.";
+  $("forecast").textContent="Rank forecast: "+rank+". "+why;
+}
+const share=["full detail","about 75%","about 55%","about 40%","about 25%"];
+let counts=null;
+function levels(){
+  const known=counts&&counts.key===JSON.stringify(choice)?counts.levels:null,now=$("level").value||String(data?.saved.level||3);
+  $("level").replaceChildren(...share.map((s,i)=>make("option",{value:String(i+1),textContent:`Level ${i+1}: ${known?known[i].toLocaleString("en-US")+" triangles":s}`})));
+  $("level").value=now;
+}
+function buttons(){const off=busy||!data||!!game||!choice.skin;$("go").disabled=$("colours").disabled=off;$("go").textContent=busy?"Working…":"Export"}
+function list(){
+  const words=$("find").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const two=sided(tab);$("side").hidden=!two;$("find").hidden=tab==="extras";
+  if(tab==="extras"){$("list").replaceChildren(...extraCards());return}
+  $("side").replaceChildren(...(two?["both","left","right"]:[]).map(s=>{const b=make("button",{textContent:{both:"Both sides",left:"Left only",right:"Right only"}[s]});b.setAttribute("aria-pressed",s===side);b.onclick=()=>{side=s;list()};return b}));
+  const on=o=>two?sideKeys(tab).filter(k=>o.sides.some(s=>k.endsWith("_"+s))).every(k=>choice[k]===o.id):choice[tab]===o.id;
+  const none=two?sideKeys(tab).every(k=>!choice[k]):!choice[tab];
+  const found=options(tab).filter(o=>words.every(w=>o.name.toLowerCase().includes(w))&&(!two||side==="both"||o.sides.includes(side)));
+  const cards=found.map(o=>{
+    const b=make("button",{className:"item",title:o.name});b.setAttribute("aria-pressed",on(o));
+    const img=make("img",{alt:"",loading:"lazy",src:"/api/icon?path="+encodeURIComponent(o.icon)});
+    img.onerror=()=>img.replaceWith(make("i"));
+    b.append(img,make("span",{textContent:o.name+(two&&o.sides.length===1?` (${o.sides[0]} only)`:"")}));if(tab==="frame"&&o.name==="Yareli")b.append(make("span",{className:"st",textContent:"House favorite"}));b.onclick=()=>pick(o.id);return b});
+  if(!["frame","skin"].includes(tab)&&!words.length){
+    const b=make("button",{className:"item"},make("i"),make("span",{textContent:"None"}));b.setAttribute("aria-pressed",none);b.onclick=()=>pick("");cards.unshift(b)}
+  if(!cards.length)cards.push(make("p",{id:"empty",textContent:words.length?"Nothing with that name in this tab. Try a shorter piece of it, or look in another tab.":"Nothing to choose here. The game made nothing of this kind for this warframe."}));
+  $("list").replaceChildren(...cards);
+}
+function openTab(id,s="both"){tab=id;side=s;$("find").value="";worn();list();$("list").scrollTop=0}
+async function start(picker_only){
+  const budget=Math.round(Number($("budget").value));
+  const r=await fetch("/api/export",{method:"POST",headers:{"X-Key":KEY,"Content-Type":"application/json"},body:JSON.stringify({choice,budget,picker_only,level:Number($("level").value),decals:$("decals").checked&&!$("decalRow").hidden})});
+  if(!r.ok){const e=await r.json().catch(()=>({error:"The app was restarted. Reload this page to carry on."}));$("log").replaceChildren(make("p",{className:"bad",textContent:e.error||"Reload this page."}));return}
+  busy=wasBusy=true;buttons();poll();
+}
+$("budget").oninput=()=>{if(data)forecast()};
+$("go").onclick=()=>start(false);$("colours").onclick=()=>start(true);$("find").oninput=list;
+function log(s){
+  const rows=s.lines.map((t,i)=>make("p",{textContent:t,className:s.busy&&i===s.lines.length-1?"now":""}));
+  if(s.failed)rows.push(make("p",{className:"bad",textContent:s.failed}));
+  if(s.result){
+    const r=s.result;
+    if(r.picker_only)rows.push(make("p",{className:"good"},"The colors page is ready. ",make("a",{href:"/picker",target:"_blank",textContent:"Open colors and positions",style:"color:var(--on)"}),". Save them there, then come back and press Export, because Unity only gets what you export."));
+    else{rows.push(make("p",{className:"good",textContent:`Done in ${r.seconds} seconds. Your files are in ${r.folder}`}));
+      for(const c of r.checked||[])rows.push(make("p",{textContent:"Checked, and it opens as it should: "+c}));
+      rows.push(make("p",{className:"good",textContent:"Next: Send to Unity, or Check movement first if you want to change how it sways."}));}
+    if(r.full_detail.length)rows.push(make("p",{textContent:`Kept at full detail, because the game stores them in a way this app can't read yet: ${r.full_detail.map(id=>(tabs().find(t=>t[0]===id)||[0,id])[1]).join(", ")}.`}));
+    for(const n of r.notes)rows.push(make("p",{className:"bad",textContent:n}));
+  }
+  if(rows.length)$("log").replaceChildren(...rows);
+  document.body.classList.toggle("working",s.busy||!!s.unity.busy);  // the light holds still meanwhile
+}
+// The steps after an export always use the newest one, as Unity does.
+let latest=null,shownUnity="";
+function after(s){
+  $("setup").disabled=s.busy||s.unity.busy;
+  latest=s.latest;
+  if(latest){
+  $("latest").textContent=`Newest export: ${latest}. Check movement, Send to Unity and Build for Quest use this one; the other two use whatever Unity got last. ${s.movement?"It moves the way you saved it.":"It uses the guessed movement until you save your own."}`;
+  $("movement").disabled=s.busy;$("bring").disabled=$("build").disabled=$("film").disabled=s.busy||s.unity.busy;$("quest").disabled=s.busy||s.unity.busy;
+  }
+  const key=JSON.stringify(s.unity);if(key===shownUnity)return;shownUnity=key;
+  const u=s.unity,rows=(u.lines||[]).map((t,i)=>make("p",{textContent:t,className:u.busy?"":u.good?(i?"":"good"):"bad"}));
+  if(u.title)rows.unshift(make("p",{textContent:u.title,className:"good"}));
+  if(u.picture){const a=make("a",{href:"/api/look",target:"_blank"});a.append(make("img",{src:"/api/look?"+Date.now(),alt:"The warframe in Unity"}));rows.push(a)}
+  if(u.film)rows.push(make("a",{href:"/film",target:"_blank",textContent:"Open the movement film again",style:"color:var(--on)"}));
+  $("unity").replaceChildren(...rows);
+}
+$("movement").onclick=()=>window.open("/movement?export="+encodeURIComponent(latest),"_blank");
+$("trouble").onclick=async()=>{
+  const r=await fetch("/api/trouble",{method:"POST",headers:{"X-Key":KEY,"Content-Type":"application/json"},body:"{}"}).catch(()=>null),e=r?await r.json().catch(()=>({})):{};
+  $("troubleNote").textContent=r&&r.ok?"Saved as "+e.file+". It starts with what went wrong, in plain words.":e.error||"The app was restarted. Reload this page.";
+};
+for(const step of ["setup","bring","build","film"])$(step).onclick=async()=>{
+  $("setup").disabled=$("bring").disabled=$("build").disabled=$("film").disabled=true;
+  const r=await fetch("/api/unity",{method:"POST",headers:{"X-Key":KEY,"Content-Type":"application/json"},body:JSON.stringify({step})}).catch(()=>null);
+  if(!r||!r.ok){const e=r?await r.json().catch(()=>({})):{};shownUnity="";$("unity").replaceChildren(make("p",{className:"bad",textContent:e.error||"The app was restarted. Reload this page."}));$("setup").disabled=$("bring").disabled=$("build").disabled=$("film").disabled=false;return}
+  poll();
+};
+let timer;
+async function poll(){
+  clearTimeout(timer);let s;
+  try{
+    s=await(await fetch("/api/status")).json();
+    game=s.game;busy=s.busy;
+    $("game").hidden=!game;if(game)$("game").textContent=`Warframe is open (${game}). Close the game and its launcher to export. This app leaves the game's files alone while it runs. The buttons come back by themselves once it is closed.`;
+    if(!data){
+      if(s.ready)await begin();
+      else $("list").replaceChildren(make("p",{id:"empty",textContent:s.problem||"Reading the game's item list. It is a long one, so this can take a moment…"}));
+      if(s.problem&&!s.ready&&!game)await fetch("/api/reload",{method:"POST",headers:{"X-Key":KEY}});
+    }
+    log(s);after(s);
+    const done=wasBusy&&!busy;wasBusy=busy;buttons();
+    if(done&&s.result&&data){counts={key:JSON.stringify(choice),levels:s.result.levels};levels()}
+    if(done&&s.result?.picker_only)window.open("/picker","_blank");  // if the browser blocks it, the link above is still there
+  }catch(e){
+    // fetch fails with a TypeError when nothing answers; anything else is a fault in this page.
+    const gone=!(await fetch("/api/status").then(r=>r.ok,()=>false));
+    $("fault")?.remove();$("log").append(make("p",{id:"fault",className:"bad",textContent:gone?"The app's black window was closed. Start the app again, then reload this page. That window is the app, so keep it open while you work.":`Something on this page went wrong (${e.message}). Reload the page to carry on. Your outfit comes back as it was when you last pressed Export or Colors and positions.`}));
+    if(gone){timer=setTimeout(poll,4000);return}
+    return;
+  }
+  timer=setTimeout(poll,busy||!data?700:s?.unity?.busy?1500:4000);
+}
+async function begin(){
+  const got=await(await fetch("/api/catalogue")).json();
+  if(!got.sided||!got.slots.some(s=>s.id==="front_sigil"))throw Error("the app was updated, so close its black window and start it again first");
+  data=got;
+  $("tabs").replaceChildren(...tabs().map(([id,title])=>{const b=make("button",{},title,make("span",{className:"st",textContent:TABS[id]?.[0]||""}));b.dataset.id=id;b.onclick=()=>openTab(id);return b}));
+  outfits={...data.saved.outfits};
+  const old=data.saved.choice;
+  if(old&&data.frames.some(f=>f.id===old.frame)){choice=old;for(const [k,id] of wear())if(id!=="extras"&&choice[k]&&!named(k,id))delete choice[k]}
+  if(!choice.skin)setFrame((data.frames.find(f=>f.name==="Yareli")||data.frames[0]).id);
+  if(data.saved.budget)$("budget").value=data.saved.budget;
+  $("decals").checked=!!data.saved.decals;
+  worn();list();
+}
+// Positions are saved from the other tab; show them on coming back.
+addEventListener("focus",async()=>{if(!data)return;try{data.saved.places=(await(await fetch("/api/catalogue")).json()).saved.places;worn()}catch(e){}});
+buttons();poll();
+</script><script>
+document.getElementById("quest").onclick=async()=>{
+  const r=await fetch("/api/quest",{method:"POST",headers:{"X-Key":KEY,"Content-Type":"application/json"},body:"{}"}).catch(()=>null);
+  if(!r||!r.ok)alert((r&&(await r.json()).error)||"The app did not answer. See whether its black window is still open, then reload this page.");
+  else document.getElementById("log").scrollIntoView({block:"center"});
+};
+</script>
+</body></html>

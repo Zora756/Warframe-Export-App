@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color picker</title>
+<style>
+:root{--bg:#0b171c;--panel:#12242b;--line:#274049;--text:#e4f0f1;--dim:#93adb3;--on:#7fd6d3}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:minmax(330px,390px) 1fr;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:18px;overflow:auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:18px;font-weight:600;margin:0}
+p{margin:0;color:var(--dim)}
+.st{display:block;font:600 11.5px/1.35 Bahnschrift,"Arial Narrow",sans-serif;font-stretch:85%;letter-spacing:.11em;text-transform:uppercase;color:#86bfbf}
+.foot{position:sticky;bottom:-18px;background:var(--panel);padding:10px 0;z-index:2;display:grid;gap:8px}.ctl{display:grid;gap:6px}.box{border:1px solid var(--line);border-radius:4px;padding:12px;display:grid;gap:8px}
+.care{border-left:4px solid #f0a58f;background:#f0a58f1c;padding:8px 11px;color:var(--text)}
+.paint{position:absolute;left:16px;max-width:calc(100% - 32px);padding:3px 9px;pointer-events:none;color:#0b171c;background:#dfeaeacc;border-radius:3px;font-size:12.5px}[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit;background:#0e1c22;border:1px solid var(--line);border-radius:4px;padding:7px 10px}
+button{cursor:pointer}button:hover{border-color:var(--on)}
+:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+#slots{display:grid;gap:4px}
+.slot{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:10px;text-align:left;width:100%;background:none;border-color:transparent;padding:3px 8px}
+.slot[aria-pressed=true]{background:#0e1c22;border-color:var(--on)}
+.chip{width:30px;height:24px;border-radius:3px;border:1px solid #0006}
+.slot small{color:var(--dim);font-variant-numeric:tabular-nums}
+.pair{display:flex;gap:4px;align-items:center}.sky{padding:3px 9px;color:var(--dim)}.sky[aria-pressed=true]{border-color:var(--on);color:var(--on)}
+#sets button[aria-pressed=true]{border-color:var(--on);color:var(--on)}
+#sets button{padding:7px 4px}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+label{display:grid;gap:4px;color:var(--dim)}label>*{color:var(--text);width:100%}
+#grid{display:grid;grid-template-columns:repeat(10,1fr);gap:2px}
+#grid button{padding:0;height:22px;border-radius:2px;border:1px solid #0005}
+#grid button[aria-pressed=true]{outline:2px solid #fff;outline-offset:0;z-index:1;position:relative}
+#save{background:var(--on);color:#06201f;border-color:var(--on);font-weight:600}
+main{position:relative;min-width:0;min-height:0}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:#8d989c}
+#views{position:absolute;left:16px;bottom:16px;display:flex;gap:6px}
+#views button{background:#0b171cd9}#views button[aria-pressed=true]{border-color:var(--on);color:var(--on)}#flat{margin-left:14px}
+#msg{color:var(--on);min-height:1.45em}
+#shot{position:absolute;inset:0;display:none;grid-template-rows:auto 1fr;gap:10px;padding:16px;background:var(--bg);z-index:3}
+#shot canvas{width:auto;height:auto;max-width:100%;max-height:100%;cursor:crosshair;background:none;justify-self:center;align-self:center;min-height:0}
+#shotbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#shotbar span{color:var(--dim);margin-right:auto}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #0008;vertical-align:-2px;margin-right:6px}
+#fail{position:absolute;inset:0;display:none;place-content:center;padding:30px;text-align:center;background:var(--bg);color:var(--text)}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:45vh auto;height:auto}main{order:-1}aside{border:0}}
+</style></head><body>
+<aside>
+<h1 id="title"></h1>
+<div class="ctl"><label>Look<select id="look"><option value="">Choose a look</option><option value="default">Skin defaults</option></select></label>
+<span class="st">Changes all three groups at once</span>
+<p>A whole set of colors in one go. Skin defaults clears your colors and shows the ones the game gives this look. Skip this to color piece by piece.</p></div>
+<div class="ctl"><span class="st">1. Choose a group</span>
+<div class="row" id="sets"></div>
+<p>Body is the warframe itself with its helmet. Attachments are the armor, the signa and the badges. Syandana is only the syandana. Each group has its own eight colors, so changing one leaves the others as they are.</p></div>
+<div class="ctl"><span class="st">2. Choose a color</span>
+<div id="slots"></div>
+<p id="note"></p>
+<p>Press a color to choose it, then pick a new one from the palette below. Where each color lands depends on the look, so try one and watch the warframe on the right.</p>
+<p>Nebula fills that color with drifting clouds and stars instead of plain paint. Energy 1 and Energy 2 color the clouds and stars. It shows on PC only: a Quest version leaves the nebula out and keeps the plain color.</p></div>
+<div class="ctl"><div class="row"><button id="reset1">Reset this slot</button><button id="reset">Reset group</button><button id="random">Randomize</button></div>
+<span class="st">Undo one. Undo eight. Roll the dice</span>
+<p>The first gives the chosen color back to the game, the second does that for the whole group. Randomize fills this group with colors from the palette below, and pressing it again gives you others. Nothing here is kept until you save, so try whatever you like.</p></div>
+<div class="ctl"><span class="st">3. Pick a shade</span>
+<label>Palette<select id="palette"></select></label>
+<div id="grid"></div>
+<p>These are the game's color palettes. Press a square and it goes straight onto the color you chose above, and the warframe on the right changes with it. Choose another palette from the list to see more squares.</p></div>
+<div class="ctl"><label>Hex color<input id="hex" maxlength="7" spellcheck="false" autocomplete="off"></label>
+<span class="st">Exact color code</span>
+<p>Any color at all, written like #1A2B3C. Press Enter to use it.</p></div>
+<div class="ctl"><button id="noColor" hidden>No color</button>
+<div class="row"><button id="shotOpen">From a screenshot</button><button id="dropper" hidden>Eyedropper</button></div>
+<span class="st">Sample a color</span>
+<p>From a screenshot opens a picture of yours, and a click on it takes the color there, either exactly or as the nearest one in the palette. Pasting with Ctrl+V works too. Eyedropper takes a color from anything on your screen. Light in the game changes colors, so an evenly lit picture works best.</p></div>
+<input id="shotFile" type="file" accept="image/*" hidden>
+<div class="foot"><span class="st">Save here, then press Export in the app</span><div class="row"><button id="save">Save colors</button><button id="load">Open saved</button></div>
+<div id="msg" role="status"></div></div>
+<p>Save as my_colours.json in the folder that holds avatar_prep.py, then run the export again. The 3D view is a preview, so lighting differs from the game.</p>
+<input id="file" type="file" accept=".json" hidden>
+</aside>
+<main><canvas id="view" aria-label="3D preview. Drag to turn, scroll to zoom, right-drag to move."></canvas>
+<span class="st paint" style="top:14px">Drag to turn. Scroll to zoom. Right-drag to move. No step</span>
+<span class="st paint" style="bottom:64px">Flat light shows colors evenly. Arsenal light is moodier, like the game's arsenal</span>
+<div id="views"><button data-v="0,0,.92,2.1">Front</button><button data-v="180,0,.92,2.1">Back</button><button data-v="25,8,1.62,.75">Head</button><button id="flat" aria-pressed="true">Flat light</button><button id="arsenal" aria-pressed="false">Arsenal light</button></div>
+<div id="shot"><div id="shotbar"><span id="shotsay">Click the picture to take the color under the pointer.</span><button id="exact" hidden></button><button id="near" hidden></button><button id="shotOther">Another picture</button><button id="shotClose">Close</button></div><canvas id="pic" aria-label="Your screenshot. Click to take a color."></canvas></div>
+<div id="fail"></div></main>
+<script>
+"use strict";
+const MODEL=/*MODEL*/null;
+// The game's palettes come from your own copy of Warframe. Grays and a few hues stand in if they could not be read.
+const PALETTES=MODEL.palettes&&MODEL.palettes.length?MODEL.palettes:[["Basic","000000333333666666999999CCCCCCFFFFFFB03030D07020D0B02040A04020908030609050409040A0"]];
+const $=id=>document.getElementById(id);
+const SLOTS=[["primary","Primary"],["secondary","Secondary"],["tertiary","Tertiary"],["accents","Accents"],["emissive_1","Emissive 1"],["emissive_2","Emissive 2"],["energy_1","Energy 1"],["energy_2","Energy 2"]];
+const SETS=[["main","Body"],["attachments","Attachments"],["syandana","Syandana"]];
+const copy=o=>JSON.parse(JSON.stringify(o));
+let all={main:{},attachments:{},syandana:{},...copy(MODEL.chosen)};
+let group="main",slot="primary";
+const partsOf=g=>MODEL.parts.filter(p=>p.set===g);
+const lin=h=>[1,3,5].map(i=>{const c=parseInt(h.substr(i,2),16)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4});
+const hex=l=>"#"+l.map(c=>Math.round(255*(c<=.0031308?12.92*c:1.055*Math.min(c,1)**(1/2.4)-.055)).toString(16).padStart(2,"0")).join("").toUpperCase();
+const AREAS=["primary","secondary","tertiary","accents"];
+const MARKS={primary:"First color",secondary:"Second color",tertiary:"Third color",accents:"Trim",emissive_1:"Parts that light up",emissive_2:"More that light up",energy_1:"Glow, and nebula",energy_2:"Glow, and nebula"};
+const skies=g=>all[g].nebula||[];  // the areas filled with a nebula
+const canFill=(p,s)=>!p.fade&&!p.glow_piece&&!(p.slots&&s in p.slots);
+const own=(p,s)=>p.slots&&s in p.slots?null:p.defaults[s];
+const stock=s=>{for(const p of partsOf(group)){const d=own(p,s);if(d)return d;for(const [k,v] of Object.entries(p.slots||{}))if(v===s)return p.defaults[k]}
+  if(MODEL.sky&&skies(group).length&&s.startsWith("energy"))return s==="energy_2"&&all[group].energy_1&&all[group].energy_1!=="none"?lin(all[group].energy_1):MODEL.sky[s==="energy_1"?"bright":"deep"]};
+const shown=s=>all[group][s]||(stock(s)?hex(stock(s)):"#808080");
+const say=t=>{$("msg").textContent=t};
+const EMPTY="repeating-conic-gradient(#ccc 0 25%,#666 0 50%) 0 0/10px 10px";  // the chip for "No color"
+
+$("title").textContent=MODEL.name+" colors";
+for(const [key,name] of SLOTS){
+  const b=document.createElement("button");b.className="slot";b.dataset.slot=key;
+  b.innerHTML='<span class="chip"></span><span></span><small></small>';b.children[1].textContent=name;{const m=document.createElement("i");m.className="st";m.style.cssText="font-size:10.5px;letter-spacing:.07em";m.textContent=MARKS[key];b.children[1].append(m)}
+  b.onclick=()=>{slot=key;refresh()};
+  const row=document.createElement("div");row.className="pair";row.append(b);$("slots").append(row);
+  if(!AREAS.includes(key))continue;
+  const n=document.createElement("button");n.className="sky";n.dataset.sky=key;n.textContent="Nebula";n.setAttribute("aria-label","Nebula in "+name);n.title="Fill this color with a moving nebula. PC only";
+  n.onclick=()=>{const on=!skies(group).includes(key),left=skies(group).filter(k=>k!==key);if(on)left.push(key);
+    if(left.length)all[group].nebula=left;else delete all[group].nebula;
+    slot=key;say(on?name+" is filled with a nebula. Its clouds and stars take Energy 1 and Energy 2. A Quest version keeps the plain color.":name+" is a plain color again.");refresh()};
+  row.append(n);
+}
+for(const [key,name] of SETS){const b=document.createElement("button");b.textContent=name;b.dataset.set=key;b.onclick=()=>{group=key;refresh()};$("sets").append(b)}
+$("look").onchange=()=>{const v=$("look").value;if(!v)return;all={main:{},attachments:{},syandana:{}};say("");refresh();$("look").value=""};
+PALETTES.forEach(([name],i)=>$("palette").add(new Option(name,i)));
+function drawGrid(){
+  const hexes=PALETTES[$("palette").value][1].match(/.{6}/g);
+  $("grid").replaceChildren(...hexes.map(h=>{const b=document.createElement("button");b.style.background="#"+h;b.dataset.hex="#"+h;b.title="#"+h;b.setAttribute("aria-label","#"+h);b.onclick=()=>pick("#"+h);return b}));
+}
+function pick(h){all[group][slot]=h.toUpperCase();say("");refresh()}
+function refresh(){
+  for(const b of document.querySelectorAll(".slot")){
+    const k=b.dataset.slot;b.setAttribute("aria-pressed",k===slot);
+    b.children[0].style.background=shown(k)==="none"?EMPTY:shown(k);b.children[2].textContent=(all[group][k]==="none"?"no color":all[group][k])||(stock(k)?"default":"not set");
+  }
+  for(const b of document.querySelectorAll(".sky")){const on=skies(group).includes(b.dataset.sky);b.setAttribute("aria-pressed",on);b.hidden=!on&&!(MODEL.sky&&partsOf(group).some(p=>canFill(p,b.dataset.sky)))}
+  $("hex").value=shown(slot)==="none"?"":shown(slot);
+  $("noColor").hidden=!slot.startsWith("energy");$("noColor").setAttribute("aria-pressed",all[group][slot]==="none");
+  for(const b of $("grid").children)b.setAttribute("aria-pressed",b.dataset.hex===all[group][slot]);
+  for(const b of $("sets").children)b.setAttribute("aria-pressed",b.dataset.set===group);
+  $("note").textContent=!partsOf(group).length?"This outfit has nothing in this group, so you won't see a change. Colors you set here are still saved for when it does.":slot.startsWith("energy")&&!skies(group).length&&!partsOf(group).some(p=>Object.values(p.slots||{}).includes(slot))?"Energy does not show on this look, unless you fill a color with a nebula. It is still saved with your colors.":"";
+  draw();
+}
+$("palette").onchange=()=>{drawGrid();refresh()};
+$("hex").onchange=()=>{let h=$("hex").value.trim();if(h[0]!=="#")h="#"+h;if(/^#[0-9a-f]{6}$/i.test(h))pick(h);else{say("That is not a color I can read. Type one like #1A2B3C.");$("hex").value=shown(slot)}};
+$("noColor").onclick=()=>{all[group][slot]="none";say("No color: the glow is gone. Pick a color to bring it back.");refresh()};
+$("reset1").onclick=()=>{delete all[group][slot];const left=skies(group).filter(k=>k!==slot);if(left.length)all[group].nebula=left;else delete all[group].nebula;refresh()};
+$("reset").onclick=()=>{all[group]={};refresh()};
+$("random").onclick=()=>{const h=PALETTES[$("palette").value][1].match(/.{6}/g);for(const [k] of SLOTS)all[group][k]="#"+h[Math.random()*h.length|0];refresh()};
+$("save").onclick=async()=>{
+  const text=JSON.stringify(all,null,2)+"\n";
+  if(window.showSaveFilePicker){
+    try{const f=await showSaveFilePicker({suggestedName:"my_colours.json",types:[{accept:{"application/json":[".json"]}}]});
+      const w=await f.createWritable();await w.write(text);await w.close();say("Saved. Now go back to the app and press Export to use them.");return}
+    catch(e){if(e.name==="AbortError")return}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download="my_colours.json";a.click();
+  say("Sent to your Downloads folder. Move it beside avatar_prep.py.");
+};
+$("load").onclick=()=>$("file").click();
+$("file").onchange=async()=>{
+  try{const o=JSON.parse(await $("file").files[0].text());const names=SLOTS.map(x=>x[0]);
+    for(const [g,c] of Object.entries(o))if(!SETS.some(x=>x[0]===g)||Object.entries(c).some(([k,v])=>k==="nebula"?!Array.isArray(v)||v.some(x=>!AREAS.includes(x)):!names.includes(k)||!(/^#[0-9a-f]{6}$/i.test(v)||v==="none"&&k.startsWith("energy"))))throw 0;
+    all={main:{},attachments:{},syandana:{},...o};say("Colors opened. Press Save to keep them for this warframe.");refresh()}
+  catch(e){say("That file does not hold saved colors. Look for one named my_colours.json.")}
+  $("file").value="";
+};
+
+// --- 3D preview: the same colour formula as avatar_prep.py ---
+const cv=$("view"),gl=cv.getContext("webgl2",{antialias:true});
+const cam={yaw:0,pitch:0,z:.92,x:0,size:2.1};let prog,ready=false,queued=false;const U={};
+const VS=`#version 300 es
+in vec3 p;in vec3 n;in vec2 t;uniform mat4 m;out vec3 P;out vec3 N;out vec2 T;
+void main(){P=p;N=n;T=t;gl_Position=m*vec4(p,1.);}`;
+const FS=`#version 300 es
+precision highp float;in vec3 P;in vec3 N;in vec2 T;out vec4 o;
+uniform sampler2D A,B,C,D,E;uniform vec4 pour,skyOn,skyNum,skyMore;uniform vec3 near,far;uniform float hasSky,skyLeft;uniform vec3 tint[4];uniform vec4 dirt[4];uniform vec3 base,lo,hi,eye;uniform float glowGain,fade,stage;uniform vec3 side;
+vec3 light(vec3 L,float e,vec3 n,vec3 c,float metal,float r){
+  float a=r*r,nl=max(dot(n,L),0.),nv=max(dot(n,eye),1e-3);vec3 h=normalize(L+eye);float nh=max(dot(n,h),0.),vh=max(dot(eye,h),0.);
+  float d=nh*nh*(a*a-1.)+1.;float D=a*a/(3.1416*d*d+1e-5);float k=a/2.;float G=1./((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);
+  vec3 F0=mix(vec3(.04),c,metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
+  return (c*(1.-metal)/3.1416+F*D*G)*nl*e;}
+void main(){
+  vec3 a=texture(A,T).rgb,b=texture(B,T).rgb,c=texture(C,T).rgb,d=texture(D,T).rgb;
+  float w[4]=float[4](a.r,a.g,a.b,b.r);float left=max(0.,1.-a.r-a.g-a.b-b.r);
+  vec3 col=base*left;for(int i=0;i<4;i++)col+=w[i]*mix(tint[i],dirt[i].rgb,b.b*dirt[i].a);
+  col=clamp(col*b.g*2.,0.,1.);
+  float dark=dot(vec4(a,b.r),pour);col*=1.-.95*dark;d.r*=1.-dark;d.g=mix(d.g,.08+.25*d.g,dark);  // a filled area is dark glass
+  vec3 dx=dFdx(P),dy=dFdy(P);vec2 ux=dFdx(T),uy=dFdy(T);vec3 g=normalize(N);
+  vec3 q=cross(dy,g),r=cross(g,dx);vec3 t=q*ux.x+r*uy.x,s=q*ux.y+r*uy.y,s2=s;float k=inversesqrt(max(max(dot(t,t),dot(s,s)),1e-20));
+  vec2 xy=c.xy*2.-1.;vec3 n=normalize(t*k*xy.x+s*k*xy.y+g*sqrt(max(0.,1.-dot(xy,xy))));
+  float ao=fade>0.?1.:c.b;if(fade>0.&&c.b<.02)discard;
+  float rough=clamp(d.g,.08,1.);vec3 R=reflect(-eye,n);
+  vec3 sky=mix(vec3(.2,.22,.24),vec3(.55,.6,.65),n.z*.5+.5),env=mix(vec3(.15,.17,.19),vec3(.7,.75,.8),smoothstep(-.4,.6,R.z));
+  vec3 F0=mix(vec3(.04),col,d.r);
+  vec3 L=(col*(1.-d.r)*sky+F0*env*(1.-rough*.5))*ao;
+  L+=light(normalize(vec3(.5,-.7,.7)),3.,n,col,d.r,rough)+light(normalize(vec3(-.8,.3,.5)),2.2,n,col,d.r,rough)+light(normalize(vec3(-.6,-.8,.1)),1.,n,col,d.r,rough);
+  if(stage>0.){vec3 up=vec3(0,0,1);
+    L=(col*(1.-d.r)*sky*.3+F0*env*(1.-rough*.5)*.45)*ao;
+    L+=light(normalize(eye*.6-side*.6+up*.6),3.4,n,col,d.r,rough)*vec3(1.,.9,.76);
+    L+=light(normalize(-eye*.5+side*.85+up*.3),4.2,n,col,d.r,rough)*vec3(.55,.75,1.);
+    L+=light(normalize(-eye*.6-side*.75+up*.1),2.,n,col,d.r,rough)*vec3(.7,.6,1.);}
+  L+=mix(lo,hi,d.b)*d.b*glowGain;
+  if(hasSky>0.){float s=left*skyLeft+dot(vec4(a,b.r),max(skyOn,pour)),f=max(dot(n,eye),0.);vec3 e=vec3(dot(eye,t*k),dot(eye,s2*k),max(dot(eye,g),.35));vec2 v=-e.xy/e.z*skyNum.w;
+    #define SHEET(rep,x,dep,st) texture(E,T*rep*x+v*dep*rep+vec2(st)).rgb
+    float cl=clamp(SHEET(skyNum.y,1.,1.,0.).r*.6+SHEET(skyNum.y,.6,3.,.37).r*.6,0.,1.);
+    float sp=pow(SHEET(skyNum.z,1.,.5,0.).g,1.5)+pow(SHEET(skyNum.z,.7,2.,.53).g,1.5)*.8+pow(SHEET(skyNum.z,1.6,3.5,.21).g,1.5)*.6;
+    L+=(mix(far,near,cl)*pow(cl,1.5)*1.25+min(near*sp*skyMore.w*.2,vec3(4.)))*skyNum.x*s*f*f*b.g*2.;}
+  L=clamp(L,0.,1.);o=vec4(mix(L*12.92,1.055*pow(L,vec3(1./2.4))-.055,step(.0031308,L)),fade>0.?c.b:1.);}`;
+function bytes(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}
+function stop(t){$("fail").style.display="grid";$("fail").textContent=t}
+async function start(){
+  if(!gl){stop("This browser cannot show the 3D preview. Picking and saving colors still works.");return}
+  const sh=(k,s)=>{const x=gl.createShader(k);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x};
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);for(const n of ["m","tint","dirt","base","lo","hi","eye","glowGain","fade","stage","side","A","B","C","D","E","hasSky","skyLeft","pour","skyOn","skyNum","skyMore","near","far"])U[n]=gl.getUniformLocation(prog,n);
+  gl.enable(gl.DEPTH_TEST);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+  const aniso=gl.getExtension("EXT_texture_filter_anisotropic");
+  const load=async d=>{
+    const im=new Image();im.src="data:image/png;base64,"+d;await im.decode();
+    const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);return t};
+  if(MODEL.sky)MODEL.sky.tex=await load(MODEL.sky.map);
+  for(const part of MODEL.parts){
+    part.vao=gl.createVertexArray();gl.bindVertexArray(part.vao);
+    const attr=(name,data,size)=>{const l=gl.getAttribLocation(prog,name);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(data),gl.STATIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,gl.FLOAT,false,0,0)};
+    attr("p",part.p,3);attr("n",part.n,3);attr("t",part.t,2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,bytes(part.i),gl.STATIC_DRAW);
+    part.tex=await Promise.all([...part.maps,...(part.nebula?[part.nebula.map]:[])].map(load));
+    part.p=part.n=part.t=part.i=part.maps=null;
+  }
+  ready=true;draw();document.body.dataset.ready="1";
+}
+let stage=false;
+for(const [id,on] of [["flat",false],["arsenal",true]])$(id).onclick=()=>{stage=on;$("flat").setAttribute("aria-pressed",!on);$("arsenal").setAttribute("aria-pressed",on);cv.style.background=on?"#12141c":"";draw()};
+function draw(){if(ready&&!queued){queued=true;requestAnimationFrame(paint)}}
+function paint(){
+  queued=false;const r=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*r),h=Math.round(cv.clientHeight*r);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  gl.viewport(0,0,w,h);if(stage)gl.clearColor(.07,.08,.11,1);else gl.clearColor(.55,.6,.62,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const y=cam.yaw*Math.PI/180,e=cam.pitch*Math.PI/180,cy=Math.cos(y),sy=Math.sin(y),ce=Math.cos(e),se=Math.sin(e);
+  const R=[cy,sy,0],F=[sy*ce,-cy*ce,se],V=[-sy*se,cy*se,ce],asp=w/h,sc=2/cam.size,sx=asp<.5?sc*.5:sc/asp,sv=asp<.5?sc*.5*asp:sc;
+  const O=[R[0]*cam.x,R[1]*cam.x,cam.z],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],dz=.2;
+  gl.uniformMatrix4fv(U.m,false,[R[0]*sx,V[0]*sv,-F[0]*dz,0,R[1]*sx,V[1]*sv,-F[1]*dz,0,R[2]*sx,V[2]*sv,-F[2]*dz,0,-dot(O,R)*sx,-dot(O,V)*sv,dot(O,F)*dz,1]);
+  gl.uniform3fv(U.eye,F);gl.uniform3fv(U.side,R);gl.uniform1f(U.stage,stage?1:0);
+  for(const p of [...MODEL.parts].sort((a,b)=>!!a.fade-!!b.fade)){
+    if(p.fade){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}else gl.disable(gl.BLEND);
+    gl.uniform1f(U.fade,p.fade?1:0);
+    const c=all[p.set],val=k=>{const s=p.slots&&k in p.slots?p.slots[k]:k;return s&&c[s]?c[s]==="none"?[0,0,0]:lin(c[s]):p.defaults[k]};
+    if(p.glow_piece&&c.energy_1==="none")continue;
+    gl.uniform3fv(U.tint,SLOTS.slice(0,4).flatMap(([k])=>val(k)));gl.uniform3fv(U.lo,val("emissive_1"));gl.uniform3fv(U.hi,val("emissive_2"));
+    gl.uniform4fv(U.dirt,p.dirt.flat());gl.uniform3fv(U.base,p.base);gl.uniform1f(U.glowGain,p.glow);
+    p.tex.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(U["ABCDE"[i]],i)});
+    const fill=AREAS.map(k=>MODEL.sky&&skies(p.set).includes(k)&&canFill(p,k)?1:0),sky=p.nebula||(fill.some(x=>x)?MODEL.sky:null);
+    gl.uniform1i(U.E,4);gl.uniform1f(U.hasSky,sky?1:0);gl.uniform4fv(U.pour,fill);gl.uniform1f(U.skyLeft,p.nebula?1:0);
+    if(sky){if(sky.tex){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,sky.tex)}
+      gl.uniform4fv(U.skyOn,p.nebula?p.nebula.layers:[0,0,0,0]);gl.uniform4fv(U.skyNum,sky.numbers);gl.uniform4fv(U.skyMore,sky.more);
+      const light=k=>c[k]?c[k]==="none"?[0,0,0]:lin(c[k]):p.nebula?val(k):MODEL.sky[k==="energy_1"?"bright":"deep"];
+      gl.uniform3fv(U.near,light("energy_1"));gl.uniform3fv(U.far,c.energy_1&&!c.energy_2?light("energy_1"):light("energy_2"))}
+    gl.bindVertexArray(p.vao);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_INT,0);
+  }
+}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!e.buttons)return;const k=cam.size/cv.clientHeight;
+  if(e.buttons&2||e.shiftKey){cam.x-=e.movementX*k;cam.z+=e.movementY*k}else{cam.yaw-=e.movementX*.5;cam.pitch=Math.max(-85,Math.min(85,cam.pitch+e.movementY*.4))}draw()};
+cv.oncontextmenu=e=>e.preventDefault();
+cv.addEventListener("wheel",e=>{e.preventDefault();cam.size=Math.max(.15,Math.min(4,cam.size*Math.exp(e.deltaY*.001)));draw()},{passive:false});
+for(const b of document.querySelectorAll("#views button[data-v]"))b.onclick=()=>{[cam.yaw,cam.pitch,cam.z,cam.size]=b.dataset.v.split(",").map(Number);cam.x=0;draw()};
+new ResizeObserver(draw).observe(cv);
+// --- A color taken from a screenshot ---
+const pic=$("pic"),pen=pic.getContext("2d",{willReadFrequently:true});
+const rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+const far=(a,b)=>{const m=(a[0]+b[0])/2,r=a[0]-b[0],g=a[1]-b[1],u=a[2]-b[2];return (2+m/256)*r*r+4*g*g+(2+(255-m)/256)*u*u};
+const nearest=h=>{const c=rgb(h);return PALETTES[$("palette").value][1].match(/.{6}/g).map(x=>"#"+x).reduce((a,b)=>far(rgb(b),c)<far(rgb(a),c)?b:a)};
+function offer(h){
+  for(const [id,color,text] of [["exact",h,"Use this color "],["near",nearest(h),"Use nearest in palette "]]){
+    const b=$(id);b.hidden=false;b.innerHTML="<i class=\"sw\" style=\"background:"+color+"\"></i>"+text+color;
+    b.onclick=()=>{pick(color);say(SLOTS.find(x=>x[0]===slot)[1]+" set to "+color+".");$("shotsay").textContent="Set. Choose another color on the left and click again, or close."}}
+  $("shotsay").textContent="For "+SLOTS.find(x=>x[0]===slot)[1]+":";
+}
+function closeShot(){$("shot").style.display="none"}
+async function openShot(file){
+  if(!file||!file.type.startsWith("image/")){say("That is not a picture. Choose a .png or .jpg file.");return}
+  try{const im=await createImageBitmap(file);pic.width=im.width;pic.height=im.height;pen.drawImage(im,0,0);
+    $("shot").style.display="grid";$("exact").hidden=$("near").hidden=true;$("shotsay").textContent="Click the picture to take the color under the pointer."}
+  catch(e){say("That picture could not be opened. Try saving it again as a .png file.")}
+}
+pic.onclick=e=>{const r=pic.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*pic.width/r.width),y=Math.floor((e.clientY-r.top)*pic.height/r.height);
+  const d=pen.getImageData(Math.max(0,x-1),Math.max(0,y-1),3,3).data,s=[0,0,0];for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)s[k]+=d[i+k];
+  offer("#"+s.map(v=>Math.round(v/(d.length/4)).toString(16).padStart(2,"0")).join("").toUpperCase())};
+$("shotOpen").onclick=()=>{if(pic.dataset.used){$("shot").style.display="grid"}else{say("Paste with Ctrl+V, drop a picture on this page, or choose a file.");$("shotFile").click()}};
+$("shotOther").onclick=()=>$("shotFile").click();$("shotClose").onclick=closeShot;
+$("shotFile").onchange=()=>{const f=$("shotFile").files[0];if(f){pic.dataset.used=1;openShot(f)}$("shotFile").value=""};
+addEventListener("paste",e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith("image/"));if(f){e.preventDefault();pic.dataset.used=1;openShot(f)}});
+addEventListener("dragover",e=>e.preventDefault());
+addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f){pic.dataset.used=1;openShot(f)}});
+addEventListener("keydown",e=>{if(e.key==="Escape")closeShot()});
+if(window.EyeDropper){$("dropper").hidden=false;$("dropper").onclick=async()=>{try{const c=await new EyeDropper().open();pick(c.sRGBHex);say("Color taken. Nearest in this palette: "+nearest(c.sRGBHex)+".")}catch(e){}}}
+drawGrid();refresh();start().catch(e=>stop("The 3D preview could not start: "+e.message));
+</script></body></html>

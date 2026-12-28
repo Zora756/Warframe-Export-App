@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moving parts</title>
+<style>
+:root{--bg:#0b171c;--panel:#12242b;--line:#274049;--text:#e4f0f1;--dim:#93adb3;--on:#7fd6d3}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:minmax(330px,390px) 1fr;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:18px;overflow:auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:18px;font-weight:600;margin:0}h2{font-size:14px;font-weight:600;margin:0 0 6px}
+p{margin:0;color:var(--dim)}
+.st{display:block;font:600 11.5px/1.35 Bahnschrift,"Arial Narrow",sans-serif;font-stretch:85%;letter-spacing:.11em;text-transform:uppercase;color:#86bfbf}
+.foot{position:sticky;bottom:-18px;background:var(--panel);padding:10px 0;z-index:2;display:grid;gap:8px}.ctl{display:grid;gap:6px}.box{border:1px solid var(--line);border-radius:4px;padding:12px;display:grid;gap:8px}
+.care{border-left:4px solid #f0a58f;background:#f0a58f1c;padding:8px 11px;color:var(--text)}
+.paint{position:absolute;left:16px;max-width:calc(100% - 32px);padding:3px 9px;pointer-events:none;color:#0b171c;background:#dfeaeacc;border-radius:3px;font-size:12.5px}[hidden]{display:none!important}
+button,input{font:inherit;color:inherit;background:#0e1c22;border:1px solid var(--line);border-radius:4px;padding:7px 10px}
+button{cursor:pointer}button:hover{border-color:var(--on)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+#parts{display:grid;gap:4px}
+.part{display:flex;justify-content:space-between;gap:10px;text-align:left;width:100%;background:none;border-color:transparent;padding:5px 8px}
+.part[aria-pressed=true]{background:#0e1c22;border-color:var(--on)}
+.part small{color:var(--dim);white-space:nowrap}.part small.changed{color:var(--on)}
+#kinds{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+[aria-pressed=true]{border-color:var(--on);color:var(--on)}.part[aria-pressed=true]{color:var(--text)}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+label{display:grid;gap:4px;color:var(--dim)}#pieceList label{display:flex;gap:8px;color:var(--text)}
+#dot{position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;background:#ff4fd8;border:1px solid #fff;pointer-events:none;display:none}input[type=range]{width:100%;accent-color:var(--on);padding:0}
+.ends{display:flex;justify-content:space-between;color:var(--dim)}
+#save{background:var(--on);color:#06201f;border-color:var(--on);font-weight:600}
+main{position:relative;min-width:0;min-height:0}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:#8d989c}
+.over{position:absolute;left:16px;display:flex;flex-wrap:wrap;gap:6px}.over button{background:#0b171cd9}
+#moves{top:16px}#views{bottom:16px}
+#msg{color:var(--on);min-height:1.45em}
+#fail{position:absolute;inset:0;display:none;place-content:center;padding:30px;text-align:center;background:var(--bg)}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:50vh auto;height:auto}main{order:-1}aside{border:0}}
+</style></head><body>
+<aside>
+<h1 id="title"></h1>
+<div class="ctl"><span class="st">1. Choose a part</span>
+<p id="intro">Click a part on the model or in this list, and its settings open below. Every part already has a good guess, so change only what bothers you. The movement here is close to VRChat's, but not identical, and a nebula shows here as its plain color.</p>
+<div id="parts"></div></div>
+<div class="box"><span class="st">Rank gauge. Read only</span><div id="rank" style="font-size:13px"></div>
+<p>What VRChat counts when things sway. The guesses already fit within Good, so a line only goes over if you give it more to swing.</p></div>
+<section id="pieces"><h2>Menu buttons for pieces</h2><span class="st">Removable pieces</span><p>A checked piece starts on, and can be taken off and put back from your VRChat menu. VRChat's Good rank allows one button in all, so checking more makes the avatar Medium.</p><div id="pieceList" style="margin-top:6px"></div></section>
+<section id="eyes"><h2>Viewpoint</h2><span class="st">Pink dot: you look out from here</span><p>Your eyes in VRChat, shown as the pink dot. It was worked out from the head's shape, since most warframes neglected to have eyes. Press Head and Side to look closely: it belongs between the eyes, just in front of the face. Too far back, and you see the inside of the head.</p>
+<label>Higher or lower<input id="eyeUp" type="range" min="-60" max="60" step="5"></label><label>Forward or back<input id="eyeOut" type="range" min="-60" max="60" step="5"></label></section>
+<section id="edit" hidden>
+<h2 id="name"></h2>
+<span class="st">2. How should it move?</span>
+<p id="why"></p>
+<div id="kinds" style="margin:12px 0"></div>
+<div id="flop"><label for="floppy">Floppiness</label><input id="floppy" type="range" min="0" max="100" step="1"><div class="ends"><span>Stiff</span><span id="amount"></span><span>Floppy</span></div><span class="st" style="margin-top:6px">Left: less swing. Right: more</span></div>
+<div id="shows" class="row" style="margin-top:12px"><button data-s="always">Always there</button><button data-s="button">Menu button</button><button data-s="never">Leave off</button></div>
+<span class="st" style="margin-top:6px">3. Choose when it shows</span>
+<p id="showNote" style="margin-top:6px"></p>
+<div class="row" style="margin-top:12px"><button id="alone">Set this strand by itself</button><button id="undo">Back to the guess</button></div>
+<p style="margin-top:6px">A part can be several strands that share one setting. To give one strand its own, click it on the model and press Set this strand by itself. Back to the guess undoes what you changed on this part. Nothing is kept until you press Save movement.</p>
+</section>
+<div class="foot"><span class="st">Save here, then press Send to Unity</span><div class="row"><button id="save">Save movement</button><button id="load">Open saved</button></div>
+<div id="msg" role="status"></div></div>
+<p>Open saved brings back choices from an older export of the same warframe: look for my_movement.json in its folder in Rigged. Then save, so this export has them too.</p>
+<p>Save as my_movement.json in this warframe's folder in Rigged. The Unity step uses it. Without it, Unity uses the guesses.</p>
+<input id="file" type="file" accept=".json" hidden>
+</aside>
+<main><canvas id="view" aria-label="3D preview. Drag to turn, scroll to zoom, right-drag to move, click a part to choose it."></canvas>
+<div id="moves" class="over"></div>
+<label id="hide" class="over" style="top:58px;display:none;align-items:center"><input id="shown" type="checkbox" checked> Show the menu button parts</label>
+<div id="views" class="over"><button data-v="0,0,.92,2.3">Front</button><button data-v="180,0,.92,2.3">Back</button><button data-v="90,0,.92,2.3">Side</button><button data-v="25,8,1.62,.9">Head</button></div>
+<span class="st paint" style="bottom:64px">Pick a movement above and watch the loose parts. Drag to turn, scroll to zoom, right-drag to move</span>
+<div id="dot"></div><div id="fail"></div></main>
+<script>
+"use strict";
+const MODEL=/*MODEL*/null;
+const $=id=>document.getElementById(id),KINDS=MODEL.kinds,B=MODEL.bones,BI=Object.fromEntries(B.map((b,i)=>[b.name,i]));
+const copy=o=>JSON.parse(JSON.stringify(o));
+let parts=copy(MODEL.result.parts),sel=-1,strand=-1,move="stand";
+const say=t=>{$("msg").textContent=t};
+let pieces=copy(MODEL.result.pieces||[]),eye=copy(MODEL.result.view||null);
+$("pieces").hidden=!pieces.length;$("eyes").hidden=!eye;
+function drawPieces(){$("pieceList").replaceChildren(...pieces.map(p=>{const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.checked=p.button;c.onchange=()=>{p.button=c.checked;say("");showRank()};l.append(c,p.name);return l}))}
+function eyeSliders(){if(!eye)return;const g=MODEL.result.view;$("eyeUp").value=Math.round((eye[2]-g[2])*1000);$("eyeOut").value=Math.round((g[1]-eye[1])*1000)}
+$("eyeUp").oninput=$("eyeOut").oninput=()=>{const g=MODEL.result.view;eye=[g[0],g[1]-$("eyeOut").value/1000,g[2]+$("eyeUp").value/1000];say("")};
+drawPieces();eyeSliders();
+const MARKS={ribbon:"Hangs and trails",cape:"One wide sheet at the back",skirt:"Swings, but keeps its shape",fin:"Sticks out and springs back",limb:"Stiff, with a slight give",still:"Does not move by itself"};
+const NUMBERS=["pull","spring","stiffness","gravity","gravityFalloff","immobile","limit"];
+// The same sum as physics() in moving_parts.py.
+function setKind(p,kind,floppiness){
+  p.kind=kind;p.floppiness=floppiness;const t=floppiness/100,k=KINDS[kind];
+  for(const n of NUMBERS)p[n]=kind==="still"?0:Math.round((k[n][0]*(1-t)+k[n][1]*t)*1e4)/1e4;
+}
+
+// --- Panel ---
+$("title").textContent=MODEL.result.name+": moving parts";
+for(const [key,k] of Object.entries(KINDS)){const b=document.createElement("button");b.textContent=k.title;b.dataset.kind=key;{const m=document.createElement("span");m.className="st";m.style.cssText="font-size:10.5px;letter-spacing:.05em";m.textContent=MARKS[key]||"";b.append(m)}
+  b.onclick=()=>{setKind(parts[sel],key,k.floppiness);say("");refresh()};$("kinds").append(b)}
+// The same counting as optimize.py, which already fitted the guesses to VRChat's Good rank.
+function showRank(){
+  const r=MODEL.result.rank;if(!r)return;
+  const found=new Map;
+  for(const p of parts){if(p.kind==="still"||p.show==="never")continue;const rests=p.kind!=="fin"&&p.kind!=="limb";
+    for(const s of p.strands){const key=[p.name,s.hangsFrom,rests?s.touches.join():""].join("|");
+      if(!found.has(key))found.set(key,{shapes:rests?s.touches:[],joints:0,roots:0});
+      found.get(key).roots++;
+      found.get(key).joints+=s.bones.length+(s.bones.length<=6)}}
+  const all=[...found.values()],now={bones:r.fixedBones,parts:all.length,swaying:all.reduce((n,g)=>n+1+g.joints,0),
+    colliders:new Set(all.flatMap(g=>g.shapes)).size,checks:all.reduce((n,g)=>n+(g.joints-(g.roots>1?g.roots:0))*g.shapes.length,0)};
+  const names={bones:"Bones",parts:"Swaying parts",swaying:"Swaying bones",colliders:"Body shapes",checks:"Collision checks"};
+  const good=Object.keys(names).every(k=>now[k]<=r.limits[k]),lines=[good?"Movement limits: within VRChat's Good.":"Movement limits: over VRChat's Good, so the rank drops. Set a part to Holds still, or leave one off, to get it back."];
+  for(const [k,n] of Object.entries(names))lines.push(n+" "+now[k]+" of "+r.limits[k]+(now[k]>r.limits[k]?" (over)":""));
+  const meshes=1+new Set(parts.filter(p=>p.show==="button").map(p=>p.name)).size+(MODEL.result.toggles||[]).length+pieces.filter(p=>p.button).length;
+  if(meshes>2)lines.push("Menu buttons: "+(meshes-1)+". VRChat's Good allows one, so this rates Medium"+(meshes>8?" or worse.":".")+" Fewer buttons bring Good back.");
+  lines.push(...r.notes);
+  $("rank").replaceChildren(...lines.map(l=>{const d=document.createElement("div");d.textContent=l;return d}));
+}
+function refresh(){
+  showRank();
+  $("parts").replaceChildren(...parts.map((p,i)=>{const b=document.createElement("button"),s=document.createElement("small"),n=document.createElement("span");
+    b.className="part";n.textContent=p.name;s.textContent=KINDS[p.kind].title+(p.kind==="still"?"":" "+p.floppiness);
+    s.className=p.kind!==p.guess||p.floppiness!==KINDS[p.guess].floppiness||p.show!==showGuess(p)?"changed":"";b.append(n,s);b.setAttribute("aria-pressed",i===sel);b.onclick=()=>choose(i,-1);return b}));
+  const p=parts[sel];$("edit").hidden=!p;
+  if(!parts.length)$("intro").textContent="This warframe has nothing that hangs or sways, so there is no movement to set.";
+  if(p){
+    $("name").textContent=p.name+(p.strands.length>1?" ("+p.strands.length+" strands)":"");
+    $("why").textContent="Guess: "+KINDS[p.guess].title.toLowerCase()+". "+p.why;
+    for(const b of $("kinds").children)b.setAttribute("aria-pressed",b.dataset.kind===p.kind);
+    for(const b of $("shows").children)b.setAttribute("aria-pressed",b.dataset.s===p.show);
+    $("showNote").textContent=p.show==="button"?"Starts hidden in VRChat. A button in your menu shows it and hides it again.":p.show==="never"?"Not part of the avatar. Nobody in VRChat will see it, you included.":"Always worn, and it takes no menu button.";
+    $("flop").hidden=p.kind==="still";$("floppy").value=p.floppiness;$("amount").textContent=p.floppiness;
+    $("alone").disabled=strand<0||p.strands.length<2;$("alone").title=strand<0?"Click a strand on the model first, not in the list.":"";
+  }
+  $("hide").style.display=parts.some(p=>p.show==="button")?"flex":"none";mark();
+}
+for(const b of $("shows").children)b.onclick=()=>{parts[sel].show=b.dataset.s;say("");refresh()};
+const gone=p=>p&&(p.show==="never"||p.show==="button"&&!$("shown").checked);
+function choose(i,s){sel=i;strand=s;flash=.6;refresh()}
+$("floppy").oninput=()=>{setKind(parts[sel],parts[sel].kind,+$("floppy").value);say("");refresh()};
+$("undo").onclick=()=>{const p=parts[sel];setKind(p,p.guess,KINDS[p.guess].floppiness);p.show=showGuess(p);refresh()};
+$("alone").onclick=()=>{
+  const p=parts[sel],s=p.strands.splice(strand,1)[0],q=copy({...p,strands:[s]});
+  const x=s.end[0],base=p.name.split(",")[0],side=x>.03?"left":x<-.03?"right":"middle";let n=1,name;
+  do name=base+", "+side+" "+n++;while(parts.some(o=>o.name===name));
+  q.name=name;parts.splice(sel+1,0,q);sel++;strand=0;refresh();
+};
+const showGuess=p=>MODEL.result.parts.find(o=>o.strands.some(s=>s.root===p.strands[0].root)).show;
+const saved=()=>JSON.stringify({...MODEL.result,parts,pieces,...(eye?{view:eye}:{})},null,1)+"\n";
+$("save").onclick=async()=>{
+  if(window.showSaveFilePicker){
+    try{const f=await showSaveFilePicker({suggestedName:"my_movement.json",types:[{accept:{"application/json":[".json"]}}]});
+      const w=await f.createWritable();await w.write(saved());await w.close();say("Saved. Now press Send to Unity in the app, and Unity will use it.");return}
+    catch(e){if(e.name==="AbortError")return}
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([saved()],{type:"application/json"}));a.download="my_movement.json";a.click();
+  say("Sent to your Downloads folder. Move it into this warframe's folder in Rigged.");
+};
+$("load").onclick=()=>$("file").click();
+$("file").onchange=async()=>{
+  try{
+    const o=JSON.parse(await $("file").files[0].text()),mine=new Map(MODEL.result.parts.flatMap(p=>p.strands.map(s=>[s.root,[p,s]])));
+    if(!Array.isArray(o.parts)||o.parts.some(p=>!KINDS[p.kind]||!(p.floppiness>=0&&p.floppiness<=100)||!Array.isArray(p.strands)))throw 0;
+    // Only the choices are taken; bones and sizes stay this model's own, so older files still fit.
+    const next=[];
+    for(const p of o.parts){const own=p.strands.map(s=>mine.get(s.root)).filter(Boolean);if(!own.length)continue;
+      const q=copy({...own[0][0],name:String(p.name),strands:own.map(x=>x[1])});if(["always","button","never"].includes(p.show))q.show=p.show;setKind(q,p.kind,p.floppiness);next.push(q);p.strands.forEach(s=>mine.delete(s.root))}
+    for(const p of MODEL.result.parts){const left=p.strands.filter(s=>mine.has(s.root));if(left.length)next.push(copy({...p,strands:left}))}
+    for(const p of pieces)p.button=!!(o.pieces||[]).find(x=>x.mesh===p.mesh&&x.button);
+    if(eye&&Array.isArray(o.view)&&o.view.length===3&&o.view.every(Number.isFinite))eye=o.view;drawPieces();eyeSliders();
+    parts=next;sel=strand=-1;say("Movement opened. Press Save movement to keep it for this export.");refresh();
+  }catch(e){say("That file does not hold saved movement. Look for one named my_movement.json.")}
+  $("file").value="";
+};
+
+// --- Small vector sums. Rotations are quaternions [x,y,z,w] ---
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],len=a=>Math.hypot(...a);
+const norm=a=>{const l=len(a);return l>1e-9?mul(a,1/l):[0,0,-1]},mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const qmul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+const turn=(q,v)=>{const t=mul(cross(q,v),2);return add(add(v,mul(t,q[3])),cross(q,t))};
+const axis=(x,y,z,deg)=>{const h=deg*Math.PI/360,s=Math.sin(h);return[x*s,y*s,z*s,Math.cos(h)]};
+function arc(a,b){const w=1+dot(a,b);if(w<1e-6){const p=norm(Math.abs(a[0])<.9?cross(a,[1,0,0]):cross(a,[0,1,0]));return[...p,0]}const c=cross(a,b),l=Math.hypot(...c,w);return[c[0]/l,c[1]/l,c[2]/l,w/l]}
+
+// --- Body movement ---
+const MOVES={stand:"Stand",walk:"Walk",turn:"Turn",arms:"Arms up",sit:"Sit",jump:"Jump"};
+const amount=Object.fromEntries(Object.keys(MOVES).map(k=>[k,0]));amount.stand=1;
+for(const [k,n] of Object.entries(MOVES)){const b=document.createElement("button");b.textContent=n;b.dataset.m=k;b.onclick=()=>{move=k;for(const x of $("moves").children)x.setAttribute("aria-pressed",x===b)};b.setAttribute("aria-pressed",k===move);$("moves").append(b)}
+let time=0,facing=0;
+function body(dt){
+  time+=dt;for(const k in amount)amount[k]+=((k===move?1:0)-amount[k])*Math.min(1,dt*5);
+  const w=amount.walk,s=Math.sin(time*6),c=Math.cos(time*6),up=amount.arms*(.5-.5*Math.cos(time*1.6)),sit=amount.sit*(.5-.5*Math.cos(time*1.3));
+  const hop=amount.jump*Math.max(0,Math.sin(time*4.2)),dip=amount.jump*Math.max(0,-Math.sin(time*4.2));
+  const phase=(time*.35)%1,spin=phase<.3?phase/.3:phase<.5?1:phase<.8?1-(phase-.5)/.3:0;facing=amount.turn*160*(spin*spin*(3-2*spin));
+  const q={},L=(n,r)=>{if(n in BI)q[n]=q[n]?qmul(r,q[n]):r};
+  for(const [S,g] of [["L",1],["R",-1]]){const b="GAME_"+S+"1_";
+    L(b+"LEG1",axis(1,0,0,w*28*s*g-85*sit-35*dip));L(b+"LEG2",axis(1,0,0,w*(22+22*c*g)+85*sit+65*dip));L(b+"LEG3",axis(1,0,0,-30*dip));
+    L(b+"ARM1",qmul(axis(1,0,0,-w*22*s*g),axis(0,1,0,-g*(115*up+25*hop))));L(b+"ARM2",axis(1,0,0,-w*15))}
+  L("GAME_C1_SPINE2",axis(0,0,1,w*6*s));L("GAME_C1_HEAD1",axis(0,0,1,amount.stand*10*Math.sin(time*.8)));
+  const leg="GAME_L1_LEG1"in BI&&"GAME_L1_LEG2"in BI?B[BI.GAME_L1_LEG1].at[2]-B[BI.GAME_L1_LEG2].at[2]:.4;
+  return{q,shift:[0,0,w*.02*Math.abs(c)-sit*leg*.95+hop*.3-dip*.12]};
+}
+
+// --- Bones: each one's turn away from its resting place, and where it is now ---
+const kids=B.map(()=>[]),order=[];B.forEach((b,i)=>{if(b.parent>=0)kids[b.parent].push(i)});
+(function walk(l){for(const i of l){order.push(i);walk(kids[i])}})(B.flatMap((b,i)=>b.parent<0?[i]:[]));
+const Q=B.map(()=>[0,0,0,1]),P=B.map(b=>[...b.at]);
+let chains,at,partOf;
+const REST=MODEL.result.shapes.map(s=>({...s,bone:BI[s.bone]}));
+function mark(){                                              // after any change to the parts
+  const old=chains||new Map();chains=new Map();partOf=B.map(()=>-1);
+  parts.forEach((p,n)=>p.strands.forEach((s,k)=>{
+    const c=s.bones.map(b=>BI[b]),line=[...c.map(i=>B[i].at),s.end];for(const i of c)partOf[i]=n;
+    const was=old.get(c[0]);
+    chains.set(c[0],{p,s,c,strand:k,rest:line.slice(1).map((x,i)=>sub(x,line[i])),x:was&&was.x,o:was&&was.o,from:was&&was.from,touch:p.kind==="fin"||p.kind==="limb"?[]:REST.filter(r=>s.touches.includes(r.name))})}));
+}
+function pose(dt){
+  flash=Math.max(0,flash-dt*.5);
+  const m=body(dt),face=axis(0,0,1,facing),done=new Set();
+  for(const i of order){
+    if(done.has(i))continue;const b=B[i],up=b.parent;
+    if(up<0){Q[i]=face;P[i]=add(turn(face,b.at),m.shift)}
+    else{P[i]=add(P[up],turn(Q[up],sub(b.at,B[up].at)));Q[i]=m.q[b.name]?qmul(Q[up],m.q[b.name]):Q[up]}
+    const c=chains.get(i);if(c&&c.p.kind!=="still"){swing(c,dt);for(const k of c.c)done.add(k)}
+  }
+}
+// One strand. Every joint is pulled to its resting place, falls, keeps some speed and stays off the body.
+function swing(o,dt){
+  const p=o.p,start=P[o.c[0]],q0=Q[o.c[0]],n=o.rest.length;
+  if(!o.x){o.x=[start];for(const r of o.rest)o.x.push(add(o.x[o.x.length-1],turn(q0,r)));o.o=o.x.map(x=>x);o.from=start}
+  const steps=Math.max(1,Math.round(dt*90)),from=o.from,jump=sub(start,from),shapes=o.touch.map(r=>{const w=x=>add(P[r.bone],turn(Q[r.bone],sub(x,B[r.bone].at)));return[w(r.a),w(r.b),r.radius+o.s.radius]});
+  for(let s=1;s<=steps&&dt>0;s++){
+    const step=mul(jump,1/steps);o.x[0]=mix(from,start,s/steps);let q=q0;
+    for(let k=1;k<=n;k++){
+      const rest=turn(q,o.rest[k-1]),l=len(rest),goal=add(o.x[k-1],rest),dir=norm(rest);
+      let x=o.x[k],v=mul(sub(x,o.o[k]),.88+.1*p.spring);o.o[k]=x;
+      x=add(add(x,v),mul(step,p.immobile));o.o[k]=add(o.o[k],mul(step,p.immobile));
+      x=mix(x,goal,Math.min(.9,p.pull*.12+p.stiffness*.1));
+      x[2]-=p.gravity*l*.012*(1-p.gravityFalloff*Math.max(0,-dir[2]));
+      for(const [a,b,r] of shapes){const ab=sub(b,a),t=Math.max(0,Math.min(1,dot(sub(x,a),ab)/Math.max(dot(ab,ab),1e-9))),d=sub(x,add(a,mul(ab,t))),h=len(d);if(h<r&&h>1e-6)x=add(x,mul(d,(r-h)/h))}
+      let d=norm(sub(x,o.x[k-1]));
+      if(p.limit<179.5){const a=Math.acos(Math.max(-1,Math.min(1,dot(d,dir)))),m=p.limit*Math.PI/180;if(a>m){const side=norm(sub(d,mul(dir,dot(d,dir))));d=add(mul(dir,Math.cos(m)),mul(side,Math.sin(m)))}}
+      o.x[k]=add(o.x[k-1],mul(d,l));q=qmul(arc(dir,d),q);
+    }
+  }
+  o.from=start;let q=q0;
+  o.c.forEach((i,k)=>{const d=norm(sub(o.x[k+1],o.x[k]));q=qmul(arc(norm(turn(q,o.rest[k])),d),q);const l=Math.hypot(...q);Q[i]=q.map(v=>v/l);P[i]=o.x[k]});
+}
+
+// --- 3D view: the colour picker's formula, with bones ---
+const cv=$("view"),gl=cv.getContext("webgl2",{antialias:true});
+const cam={yaw:25,pitch:4,z:.92,x:0,size:2.3},U={};let prog,ready=false,bonesTex,pickBuffer;const boneData=new Float32Array(B.length*12);
+const VS=`#version 300 es
+in vec3 p;in vec3 n;in vec2 t;in uvec4 b;in vec4 w;uniform mat4 m;uniform highp sampler2D S;uniform float sel;out vec3 P;out vec3 N;out vec2 T;out float H;flat out float I;
+void main(){vec3 a=vec3(0),k=vec3(0);float total=0.;H=0.;float best=0.;I=0.;
+  for(int i=0;i<4;i++){if(w[i]<=0.)continue;int r=int(b[i]);vec4 q=texelFetch(S,ivec2(0,r),0),x=texelFetch(S,ivec2(1,r),0),o=texelFetch(S,ivec2(2,r),0);
+    vec3 v=(p-o.xyz)*o.w;v+=2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);a+=w[i]*(v+x.xyz);k+=w[i]*(n+2.*cross(q.xyz,cross(q.xyz,n)+q.w*n));total+=w[i];
+    if(x.w>=0.&&x.w==sel)H+=w[i];if(w[i]>best){best=w[i];I=float(r)+1.;}}
+  if(total<=0.){a=p;k=n;total=1.;}P=a/total;N=k;T=t;gl_Position=m*vec4(P,1.);}`;
+const FS=`#version 300 es
+precision highp float;in vec3 P;in vec3 N;in vec2 T;in float H;flat in float I;out vec4 o;
+uniform sampler2D A,B,C,D;uniform vec3 tint[4];uniform vec4 dirt[4];uniform vec3 base,lo,hi,eye;uniform float glowGain,fade,picking,flash;
+vec3 light(vec3 L,float e,vec3 n,vec3 c,float metal,float r){
+  float a=r*r,nl=max(dot(n,L),0.),nv=max(dot(n,eye),1e-3);vec3 h=normalize(L+eye);float nh=max(dot(n,h),0.),vh=max(dot(eye,h),0.);
+  float d=nh*nh*(a*a-1.)+1.;float D=a*a/(3.1416*d*d+1e-5);float k=a/2.;float G=1./((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);
+  vec3 F0=mix(vec3(.04),c,metal);vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
+  return (c*(1.-metal)/3.1416+F*D*G)*nl*e;}
+void main(){
+  if(picking>0.){float i=I;o=vec4(mod(i,256.)/255.,floor(i/256.)/255.,0.,1.);return;}
+  vec3 a=texture(A,T).rgb,b=texture(B,T).rgb,c=texture(C,T).rgb,d=texture(D,T).rgb;
+  float w[4]=float[4](a.r,a.g,a.b,b.r);float left=max(0.,1.-a.r-a.g-a.b-b.r);
+  vec3 col=base*left;for(int i=0;i<4;i++)col+=w[i]*mix(tint[i],dirt[i].rgb,b.b*dirt[i].a);
+  col=clamp(col*b.g*2.,0.,1.);
+  vec3 dx=dFdx(P),dy=dFdy(P);vec2 ux=dFdx(T),uy=dFdy(T);vec3 g=normalize(N);if(!gl_FrontFacing)g=-g;
+  vec3 q=cross(dy,g),r=cross(g,dx);vec3 t=q*ux.x+r*uy.x,s=q*ux.y+r*uy.y;float k=inversesqrt(max(max(dot(t,t),dot(s,s)),1e-20));
+  vec2 xy=c.xy*2.-1.;vec3 n=normalize(t*k*xy.x+s*k*xy.y+g*sqrt(max(0.,1.-dot(xy,xy))));
+  float ao=fade>0.?1.:c.b;if(fade>0.&&c.b<.02)discard;
+  float rough=clamp(d.g,.08,1.);vec3 R=reflect(-eye,n);
+  vec3 sky=mix(vec3(.2,.22,.24),vec3(.55,.6,.65),n.z*.5+.5),env=mix(vec3(.15,.17,.19),vec3(.7,.75,.8),smoothstep(-.4,.6,R.z));
+  vec3 F0=mix(vec3(.04),col,d.r);
+  vec3 L=(col*(1.-d.r)*sky+F0*env*(1.-rough*.5))*ao;
+  L+=light(normalize(vec3(.5,-.7,.7)),3.,n,col,d.r,rough)+light(normalize(vec3(-.8,.3,.5)),2.2,n,col,d.r,rough)+light(normalize(vec3(-.6,-.8,.1)),1.,n,col,d.r,rough);
+  L+=mix(lo,hi,d.b)*d.b*glowGain;L=mix(L,vec3(.12,.8,.75),H*(flash+.55*pow(1.-abs(dot(n,eye)),2.)));
+  L=clamp(L,0.,1.);o=vec4(mix(L*12.92,1.055*pow(L,vec3(1./2.4))-.055,step(.0031308,L)),fade>0.?c.b:1.);}`;
+const lin=h=>[1,3,5].map(i=>{const c=parseInt(h.substr(i,2),16)/255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4});
+function bytes(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}
+function stop(t){$("fail").style.display="grid";$("fail").textContent=t}
+async function start(){
+  if(!gl){stop("This browser cannot show the 3D preview. Changing and saving movement still works.");return}
+  const sh=(k,s)=>{const x=gl.createShader(k);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x};
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);for(const n of ["m","tint","dirt","base","lo","hi","eye","glowGain","fade","picking","flash","sel","A","B","C","D","S"])U[n]=gl.getUniformLocation(prog,n);
+  gl.enable(gl.DEPTH_TEST);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+  bonesTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,bonesTex);for(const f of ["MIN","MAG"])gl.texParameteri(gl.TEXTURE_2D,gl["TEXTURE_"+f+"_FILTER"],gl.NEAREST);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  const aniso=gl.getExtension("EXT_texture_filter_anisotropic");
+  for(const part of MODEL.looks){
+    part.vao=gl.createVertexArray();gl.bindVertexArray(part.vao);
+    const attr=(name,data,size,whole)=>{const l=gl.getAttribLocation(prog,name);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes(data),gl.STATIC_DRAW);gl.enableVertexAttribArray(l);
+      whole?gl.vertexAttribIPointer(l,size,gl.UNSIGNED_SHORT,0,0):gl.vertexAttribPointer(l,size,gl.FLOAT,false,0,0)};
+    attr("p",part.p,3);attr("n",part.n,3);attr("t",part.t,2);attr("b",part.b,4,true);attr("w",part.w,4);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,bytes(part.i),gl.STATIC_DRAW);
+    part.tex=await Promise.all(part.maps.map(async d=>{
+      const im=new Image();im.src="data:image/png;base64,"+d;await im.decode();
+      const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);return t}));
+    part.p=part.n=part.t=part.b=part.w=part.i=part.maps=null;
+  }
+  gl.bindVertexArray(null);ready=true;document.body.dataset.ready="1";if(!window.STILL)requestAnimationFrame(loop);
+}
+let last=0,flash=0;                                             // a chosen part lights up, then shows its own colours again
+function loop(now){pose(Math.min(.05,(now-last)/1000||0));last=now;paint();requestAnimationFrame(loop)}
+function paint(picking){
+  const r=Math.min(devicePixelRatio||1,2),w=Math.max(1,Math.round(cv.clientWidth*r)),h=Math.max(1,Math.round(cv.clientHeight*r));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  B.forEach((b,i)=>{boneData.set(Q[i],i*12);boneData.set([...P[i],partOf[i]],i*12+4);boneData.set([...b.at,gone(parts[partOf[i]])?0:1],i*12+8)});
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,bonesTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,3,B.length,0,gl.RGBA,gl.FLOAT,boneData);gl.uniform1i(U.S,4);
+  gl.viewport(0,0,w,h);if(picking)gl.clearColor(0,0,0,1);else gl.clearColor(.55,.6,.62,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const y=cam.yaw*Math.PI/180,e=cam.pitch*Math.PI/180,cy=Math.cos(y),sy=Math.sin(y),ce=Math.cos(e),se=Math.sin(e);
+  const R=[cy,sy,0],F=[sy*ce,-cy*ce,se],V=[-sy*se,cy*se,ce],asp=w/h,sc=2/cam.size,sx=asp<.5?sc*.5:sc/asp,sv=asp<.5?sc*.5*asp:sc,O=[R[0]*cam.x,R[1]*cam.x,cam.z],dz=.2;
+  gl.uniformMatrix4fv(U.m,false,[R[0]*sx,V[0]*sv,-F[0]*dz,0,R[1]*sx,V[1]*sv,-F[1]*dz,0,R[2]*sx,V[2]*sv,-F[2]*dz,0,-dot(O,R)*sx,-dot(O,V)*sv,dot(O,F)*dz,1]);
+  gl.uniform3fv(U.eye,F);gl.uniform1f(U.sel,sel<0?-5:sel);gl.uniform1f(U.picking,picking?1:0);gl.uniform1f(U.flash,flash);
+  for(const p of [...MODEL.looks].sort((a,b)=>!!a.fade-!!b.fade)){
+    if(p.fade&&!picking){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}else gl.disable(gl.BLEND);
+    gl.uniform1f(U.fade,p.fade?1:0);
+    const c=MODEL.chosen[p.set]||{},val=k=>{const s=p.slots&&k in p.slots?p.slots[k]:k;return s&&c[s]?c[s]==="none"?[0,0,0]:lin(c[s]):p.defaults[k]};
+    gl.uniform3fv(U.tint,["primary","secondary","tertiary","accents"].flatMap(val));gl.uniform3fv(U.lo,val("emissive_1"));gl.uniform3fv(U.hi,val("emissive_2"));
+    gl.uniform4fv(U.dirt,p.dirt.flat());gl.uniform3fv(U.base,p.base);gl.uniform1f(U.glowGain,p.glow);
+    p.tex.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(U["ABCD"[i]],i)});
+    gl.bindVertexArray(p.vao);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_INT,0);
+  }
+  const hb=BI.GAME_C1_HEAD1;
+  if(eye&&!picking&&hb!==undefined){const d=sub(add(P[hb],turn(Q[hb],sub(eye,B[hb].at))),O),x=dot(d,R)*sx,v=dot(d,V)*sv,s=$("dot").style;
+    s.display=Math.abs(x)<1&&Math.abs(v)<1?"block":"none";s.left=(x+1)/2*cv.clientWidth+"px";s.top=(1-v)/2*cv.clientHeight+"px"}
+}
+function pickAt(e){
+  if(!ready)return;paint(true);const box=cv.getBoundingClientRect(),k=cv.width/box.width,c=new Uint8Array(4);
+  gl.readPixels(Math.floor((e.clientX-box.left)*k),cv.height-1-Math.floor((e.clientY-box.top)*k),1,1,gl.RGBA,gl.UNSIGNED_BYTE,c);
+  const bone=c[0]+c[1]*256-1;paint();const n=bone<0?-1:partOf[bone];if(n<0)return choose(-1,-1);choose(n,parts[n].strands.findIndex(s=>s.bones.includes(B[bone].name)));
+}
+let down=null;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);down=[e.clientX,e.clientY,e.button]};
+cv.onpointerup=e=>{if(down&&down[2]===0&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5)pickAt(e);down=null};
+cv.onpointermove=e=>{if(!e.buttons)return;const k=cam.size/cv.clientHeight;
+  if(e.buttons&2||e.shiftKey){cam.x-=e.movementX*k;cam.z+=e.movementY*k}else{cam.yaw-=e.movementX*.5;cam.pitch=Math.max(-85,Math.min(85,cam.pitch+e.movementY*.4))}};
+cv.oncontextmenu=e=>e.preventDefault();
+cv.addEventListener("wheel",e=>{e.preventDefault();cam.size=Math.max(.15,Math.min(4,cam.size*Math.exp(e.deltaY*.001)))},{passive:false});
+for(const b of document.querySelectorAll("#views button"))b.onclick=()=>{[cam.yaw,cam.pitch,cam.z,cam.size]=b.dataset.v.split(",").map(Number);cam.x=0};
+refresh();start().catch(e=>stop("The 3D preview could not start: "+e.message));
+</script></body></html>
