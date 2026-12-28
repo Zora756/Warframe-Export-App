@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 
 import exporter
+import steady
 from exporter import Problem
 
 VERSION = "2022.3.22f1"
@@ -34,18 +35,26 @@ def read_json(path):
         return {}
 
 
+def texts(value):
+    """Every piece of text in a settings file, however deep."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (dict, list)):
+        for inner in value.values() if isinstance(value, dict) else value:
+            yield from texts(inner)
+
+
 def find_unity():
     """Unity 2022.3.22f1, from the Hub's folder, a second folder set in the Hub, or the Companion."""
     places = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Unity" / "Hub" / "Editor"]
-    second = read_json(Path(os.environ.get("APPDATA", "")) / "UnityHub" / "secondaryInstallPath.json")
+    hub = Path(os.environ.get("APPDATA", "")) / "UnityHub"
+    second = read_json(hub / "secondaryInstallPath.json")
     if isinstance(second, str) and second:
         places.append(Path(second))
     found = [place / VERSION / "Editor" / "Unity.exe" for place in places]
-    settings = read_json(COMPANION / "settings.json")
-    for path in [*settings.get("preferredUnityEditors", {}).values(), *settings.get("unityEditors", []),
-                 settings.get("pathToUnityExe", "")]:
-        if isinstance(path, str) and VERSION in path:
-            found.append(Path(path))
+    found.append(places[0].parents[2] / f"Unity {VERSION}" / "Editor" / "Unity.exe")  # installed without the Hub
+    for file in (COMPANION / "settings.json", hub / "editors-v2.json", hub / "editors.json"):  # editors added by hand
+        found += [Path(t) for t in texts(read_json(file)) if VERSION in t and t.lower().endswith("unity.exe")]
     return next((f for f in found if f.is_file()), None)
 
 
@@ -56,8 +65,15 @@ def version_of(name):
 def find_package(name):
     """The newest copy of a VRChat package on this PC: a folder in a project, or the Companion's zip."""
     found = []
-    projects = [Path(p) for p in read_json(COMPANION / "settings.json").get("userProjects", [])]
-    projects += [p for p in exporter.ROOT.iterdir() if p.is_dir()]
+    settings = read_json(COMPANION / "settings.json")
+    settings = settings if isinstance(settings, dict) else {}
+    projects = [Path(p) for p in texts(settings.get("userProjects"))]
+    folders = [exporter.ROOT, *map(Path, filter(None, texts(settings.get("defaultProjectPath"))))]
+    for folder in folders:
+        try:
+            projects += [p for p in folder.iterdir() if p.is_dir()]
+        except OSError:
+            continue
     for project in projects:
         folder = project / "Packages" / name
         version = read_json(folder / "package.json").get("version")
@@ -83,11 +99,16 @@ def missing():
 def add_package(name, source, target):
     if target.is_dir() and read_json(target / "package.json").get("version"):
         return
+    # Under another name until it is whole, so that a copy cut short is not taken for a finished one.
+    spare = target.parents[1] / f"{name}.part"
+    shutil.rmtree(spare, ignore_errors=True)
     if source.is_dir():
-        shutil.copytree(source, target, dirs_exist_ok=True)
+        shutil.copytree(source, spare)
     else:
         with zipfile.ZipFile(source) as archive:
-            archive.extractall(target)
+            archive.extractall(spare)
+    shutil.rmtree(target, ignore_errors=True)
+    spare.rename(target)
 
 
 def copy_tools(project):
@@ -101,6 +122,9 @@ def make():
     problems = missing()
     if problems:
         raise Problem(" ".join(problems))
+    stop = steady.too_long_for_unity(exporter.ROOT) or steady.short_of_room(exporter.ROOT)
+    if stop:
+        raise Problem(stop)
     new = not (PROJECT / "ProjectSettings" / "ProjectVersion.txt").is_file()
     (PROJECT / "Packages").mkdir(parents=True, exist_ok=True)
     (PROJECT / "ProjectSettings").mkdir(exist_ok=True)
@@ -147,7 +171,7 @@ def start(project):
         return False
     unity = find_unity()
     if unity is None:
-        raise Problem(missing()[0])
+        raise Problem(f"Unity {VERSION} is missing. Install exactly that version with the Unity Hub or the VRChat Creator Companion.")
     subprocess.Popen([str(unity), "-projectPath", str(project)],
                      creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS)
     return True

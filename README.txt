@@ -1,4 +1,4 @@
-WARFRAME EXPORT APP 0.9.0 beta
+WARFRAME EXPORT APP 0.9.1 beta
 ==============================
 
 Your warframe, your outfit, your colors, on your own body in VRChat.
@@ -23,19 +23,25 @@ WHAT YOU NEED (Windows)
 3. Warframe-Exporter-CLI 2.17.1, by Puxtril (not included)
    https://github.com/Puxtril/Warframe-Exporter/releases/tag/v2.17.1
    Download Warframe-Exporter-CLI_Windows.exe and put it in the Tools folder.
+   Not Warframe-Exporter_Windows.zip: that is the version with a window.
+4. About 2 GB of free disk space to work in. Each export takes up to a quarter of
+   a GB and stays until you delete it from the Rigged folder.
 
 Only for putting a warframe into VRChat:
-4. Unity 2022.3.22f1, exactly, and the VRChat SDK. The easiest way to get both is
+5. Unity 2022.3.22f1, exactly, and the VRChat SDK. The easiest way to get both is
    the VRChat Creator Companion: https://vrchat.com/home/download
    Make any avatar project in it once, so the SDK is fetched.
+   For the Quest version, Unity also needs its Android Build Support.
 
 No separate Python is needed. Blender brings its own.
 
 
 FIRST STEPS
 -----------
-1. Unzip the whole folder somewhere you can write to, such as Documents.
-   Don't run it from inside the zip, and don't put it in Program Files.
+1. Right-click the zip, choose Extract All, and pick a short folder of your own,
+   such as C:\Warframe-Export-App. Don't run it from inside the zip. Program Files
+   won't work, because Windows doesn't let programs write there. A OneDrive folder
+   works, but OneDrive would then upload every export you make.
 2. Put the extractor in the Tools folder.
 3. Close Warframe AND its launcher. The app will not read the game while either runs.
 4. Double-click "Start Warframe App.cmd". The black window says what it found.
@@ -47,13 +53,17 @@ FIRST STEPS
 
 Keep the black window open: it is the app. Close it to stop.
 
-If something was not found, open settings.txt, write the folder on its line, and
-start the app again.
+Warframe is found by itself when Steam, Epic or its own launcher installed it, on
+any disk. If something was not found, the page and the black window say what, and
+what to do about it. Usually that means opening settings.txt and writing a folder on
+its line. The page looks again by itself every few seconds.
 
 
 GOOD TO KNOW
 ------------
-Not every warframe has been exported yet, and the app has run on one PC so far.
+Not every warframe has been exported yet, and the app has run on very few PCs.
+This version was tested against the usual ways other PCs differ, on one PC that was
+pretending. If yours finds a new way, a trouble report helps.
 Follie, Xaku and Grendel get plain colors, with a warning. Quest and phone
 versions have not been worn on a headset. Ephemeras and the Legacy Tones palette
 are not included. Accessories in the game's simpler model layout stay at full
@@ -63,8 +73,36 @@ A game update can require an app update.
 
 IF SOMETHING GOES WRONG
 -----------------------
-Press the trouble report button in the app. It makes a file in Trouble-Reports
-that holds folder paths from your PC, so read it before you send it to anyone.
+The black window closes at once: start it again and read its last lines.
+
+Windows says it protected your PC: that is its usual message for a file from the
+internet that few people have downloaded. Decide for yourself whether you trust
+where you got this. All of the app is readable text.
+
+The extractor is missing, or was there and is gone: virus protection may have taken
+it. Windows Security, Protection history, tells you. Whether to allow it is your
+decision.
+
+The extractor needs the Visual C++ runtime: Microsoft offers it at
+https://aka.ms/vs/17/release/vc_redist.x64.exe
+
+The app says it can't write in its folder: move the whole folder to a place of your
+own, such as C:\Warframe-Export-App.
+
+The app says Warframe is open and it isn't: look in the corner by the clock and in
+Task Manager for its launcher.
+
+Anything else: press Make a trouble report in the app. It makes a file in
+Trouble-Reports. Your Windows account name is taken out of it, but it still names
+folders on your PC, so read it before you send it to anyone.
+
+
+UPDATING FROM AN OLDER VERSION
+------------------------------
+Close the old black window. Unzip the new version into a folder of its own, then copy
+these over from the old one if you want to keep them: the extractor in Tools,
+settings.txt, Rigged, Export, Warframe-Unity, and the data folder in Warframe-App,
+which holds your outfits and colors.
 
 
 REMOVING IT

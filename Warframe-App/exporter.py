@@ -24,6 +24,7 @@ import numpy as np
 import detail
 import finder
 import palettes
+import steady
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -35,7 +36,8 @@ PLACING = HERE / "placing.py"  # runs PREP and moves pieces
 CHECK = ROOT / "Tools" / "check_rigged.py"
 EXPORT = ROOT / "Export"
 RIGGED = ROOT / "Rigged"
-LAST = {"lines": [], "parts": []}  # the last Blender run and its pieces, for the trouble report
+# The last Blender run, its pieces, what the extractor complained about and the last fault, for the trouble report.
+LAST = {"lines": [], "parts": [], "extractor": [], "fault": ""}
 DATA = HERE / "data"
 NEBULA = "/Lotus/Characters/SharedTileableTextures/HeirloomMag_d.png"  # clouds and stars, the same as in nebula.py
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
@@ -111,23 +113,72 @@ def require_closed():
 
 def extract(game_path, target, *switches):
     require_closed()
-    for needed, what in ((CLI, "The extractor"), (CACHE, "Warframe's cache folder")):
-        if not needed.exists():
-            raise Problem(f"{what} is missing: {needed}")
-    work = subprocess.Popen(
-        [str(CLI), "--cache-dir", str(CACHE), "--internal-path", game_path,
-         "--output-path", str(target), *switches],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW, cwd=str(target))
-    while True:
-        try:
-            output, _ = work.communicate(timeout=0.5)
-            return output.decode("utf-8", "replace")
-        except subprocess.TimeoutExpired:
-            if game_running():
-                work.kill()
-                work.communicate()
-                require_closed()
-                raise Problem("Warframe was opened, so I stopped reading its files.")
+    if not CLI.exists():
+        raise Problem(f"The extractor is missing: {CLI}. If it was there before, the virus protection may have taken it "
+                      "away. Windows Security, Protection history, says so if it did.")
+    if not CACHE.exists():
+        raise Problem(f"Warframe's cache folder is missing: {CACHE}")
+    # The extractor can't take a folder name with letters outside this PC's own alphabet. So it
+    # works inside the target and is told to write "here", and the cache gets a plain name if it needs one.
+    with steady.plain_path(CACHE, target) as cache:
+        work = start_extractor("--cache-dir", cache, "--internal-path", game_path, "--output-path", ".", *switches, cwd=target)
+        while True:
+            try:
+                output = work.communicate(timeout=0.5)[0].decode("utf-8", "replace")
+                break
+            except subprocess.TimeoutExpired:
+                if game_running():
+                    work.kill()
+                    work.communicate()
+                    require_closed()
+                    raise Problem("Warframe was opened, so I stopped reading its files.")
+    if work.returncode:
+        note_extractor(work.returncode, game_path, output)
+    return output
+
+
+def start_extractor(*arguments, cwd=None):
+    try:
+        return subprocess.Popen([str(CLI), *arguments], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                creationflags=NO_WINDOW, cwd=cwd and str(cwd))
+    except OSError as error:
+        raise Problem(f"The extractor, {CLI}, could not be started. {steady.explain(error)}")
+
+
+def note_extractor(code, game_path, output):
+    """Keep what went wrong for the trouble report. A program that can't run at all is a reason to stop."""
+    code &= 0xFFFFFFFF
+    LAST["extractor"] = [*LAST["extractor"][-19:], f"{game_path}: ended with code {code:#x}. {output.strip()[-300:]}"]
+    if code == 0xC0000135:
+        raise Problem("The extractor needs a part of Windows that is missing on this PC, the Microsoft Visual C++ runtime. "
+                      "Microsoft offers it at https://aka.ms/vs/17/release/vc_redist.x64.exe. Install it and try again.")
+    if code == 0xC000001D:
+        raise Problem("The extractor can't run on this PC, because its processor is too old for it.")
+
+
+EXTRACTOR_VERSION = "2.17.1"
+
+
+def check_extractor():
+    """See that the extractor starts. Returns a sentence if it is not the version this app was made with."""
+    if not CLI.is_file():
+        return None
+    work = start_extractor("--version")
+    try:
+        output = work.communicate(timeout=60)[0].decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        work.kill()
+        raise Problem(f"The extractor, {CLI}, doesn't answer. Virus protection may still be looking at it. Wait a minute.")
+    if work.returncode:
+        note_extractor(work.returncode, "--version", output)
+    found = re.search(r"version:\s*([\d.]+)", output)
+    if not found:
+        raise Problem(f"{CLI} doesn't answer like the extractor. This app needs Warframe-Exporter-CLI {EXTRACTOR_VERSION}, the "
+                      "version without a window, which has CLI in its name.")
+    if found[1] != EXTRACTOR_VERSION:
+        return (f"The extractor is version {found[1]}. This app was made with {EXTRACTOR_VERSION}, so if exports fail or look "
+                "wrong, try that version first.")
+    return None
 
 
 def raw_file(game_path, package="Misc"):
@@ -148,6 +199,12 @@ def raw_model(game_path):
         return [f.read_bytes() if f else b"" for f in files]
 
 
+def language():
+    """The language to read names in: English, or the one this PC's Warframe was installed in."""
+    found = sorted(p.name[7:-4] for p in CACHE.glob("H.Misc_*.toc"))
+    return next((l for l in ("en", *found) if l in found and l != "xx"), "en")  # xx holds no language
+
+
 def game_files():
     """The item list and names, copied out once per game update."""
     wanted = {"Packages.bin": "Misc", "Languages.bin": "Misc_en"}
@@ -157,18 +214,20 @@ def game_files():
         if have:
             return [(DATA / name).read_bytes() for name in wanted]
         require_closed()
+    wanted["Languages.bin"] = f"Misc_{language()}"
     try:
         stamp = "\n".join(str((CACHE / f"H.{package}.toc").stat().st_mtime_ns) for package in wanted.values())
     except OSError:
-        raise Problem(f"I can't find Warframe's files in {CACHE}.")
+        raise Problem(f"I can't find Warframe's files in {CACHE}. If Warframe is newly installed or was moved, start it once "
+                      "and let its launcher finish downloading. Then close both.")
     if not have or not stamp_file.is_file() or stamp_file.read_text() != stamp:
         DATA.mkdir(exist_ok=True)
         for name, package in wanted.items():
             data = raw_file("/" + name, package)
             if not data:
                 raise Problem(f"The extractor couldn't read the game's {name}.")
-            (DATA / name).write_bytes(data)
-        stamp_file.write_text(stamp)
+            steady.write(DATA / name, data)
+        steady.write(stamp_file, stamp)
     return [(DATA / name).read_bytes() for name in wanted]
 
 
@@ -189,7 +248,7 @@ def icon(game_path):
             if found is None:
                 return None
             kept.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(found, kept)
+            steady.copy(found, kept)
     return kept.read_bytes()
 
 
@@ -260,8 +319,7 @@ class Extraction:
         # because the extractor writes a log beside its files.
         def one(numbered):
             number, (path, switches) = numbered
-            target = self.folder / f"{time.monotonic_ns()}_{number}"
-            target.mkdir()
+            target = Path(tempfile.mkdtemp(prefix=f"{number}_", dir=self.folder))
             extract(path, target, *switches)
             self._keep(target)
 
@@ -274,7 +332,7 @@ class Extraction:
                 final = EXPORT / file.relative_to(target)
                 final.parent.mkdir(parents=True, exist_ok=True)
                 if not final.exists():
-                    shutil.copyfile(file, final)
+                    steady.copy(file, final)
 
     def models(self, paths):
         need = [p for p in dict.fromkeys(paths) if not on_disk(EXPORT, p)]
@@ -637,15 +695,19 @@ STEP_WORDS = {
     "Saving the .blend and .fbx": "Saving the Blender file and the .fbx for Unity"}
 
 
-def blender(script, arguments, say, limit=900):
+def blender(script, arguments, say, limit=2700):
     for needed, what in ((BLENDER, "Blender 4.3"), (script, "A script this app needs")):
         if not needed.is_file():
             raise Problem(f"{what} is missing: {needed}")
-    work = subprocess.Popen(
-        [str(BLENDER), "--background", "--factory-startup", "--python-exit-code", "1",
-         "--python", str(script), "--", *arguments],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
-    clock = threading.Timer(limit, work.kill)
+    try:
+        work = subprocess.Popen(
+            [str(BLENDER), "--background", "--factory-startup", "--python-exit-code", "1",
+             "--python", str(script), "--", *arguments],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+    except OSError as error:
+        raise Problem(f"Blender, {BLENDER}, could not be started. {steady.explain(error)}")
+    late = threading.Event()
+    clock = threading.Timer(limit, lambda: (late.set(), work.kill()))
     clock.start()
     lines, problem = [], None
     if script == PLACING:
@@ -661,8 +723,12 @@ def blender(script, arguments, say, limit=900):
         code = work.wait()
     finally:
         clock.cancel()
+    if late.is_set():
+        raise Problem(f"Blender was still working after {limit // 60} minutes, so it was stopped. Close other big programs and "
+                      "try again, or choose a detail level closer to 5 and fewer pieces.")
     if code or problem:
-        raise Problem(problem or "Blender stopped before it was done. Its last words: "
+        raise Problem(problem or "Blender stopped before it was done. This can happen when the PC runs out of memory, so close "
+                      "other big programs and try once more. Its last words: "
                       + " / ".join([l for l in lines if l][-4:]))
     return lines
 
@@ -877,6 +943,10 @@ def run(catalogue, choice, colours, budget, picker_only, places, decals, level, 
     if not isinstance(places, dict):
         places = {"signa": {"y": places}}
     require_closed()
+    LAST.update(lines=[], parts=[], extractor=[], fault="")
+    stop = steady.cannot_write(EXPORT, RIGGED) or steady.short_of_room(ROOT)
+    if stop:
+        raise Problem(stop)
     if not PREP.is_file() or '"--job"' not in PREP.read_text(encoding="utf-8"):
         raise Problem("The Blender step can't build outfits yet. Unzip the whole package again.")
     parts, triangles, notes = prepare(catalogue, choice, say)
@@ -887,6 +957,8 @@ def run(catalogue, choice, colours, budget, picker_only, places, decals, level, 
             if Path(part["file"]).name == f"{mesh}_skel.glb":
                 part["hang"] = {joint: [0, 0.25, -1]}
     frame = catalogue.frames[choice["frame"]]["name"]
+    if not frame.isascii():  # a name in another alphabet: files go by the game's own word for it
+        frame = choice["frame"].rsplit("/", 1)[1].removesuffix("BaseSuit")
     name = re.sub(r"[^\w-]+", "_", frame).strip("_")
     base = f"{name}_{time.strftime('%Y%m%d-%H%M%S')}"
     out, number = RIGGED / base, 1

@@ -4,7 +4,7 @@ Your warframe, your outfit, your colors, on your own body in VRChat.
 
 Dress a warframe the way you like it and get a rigged Blender file, an .fbx and a VRChat-ready avatar. It runs on your own PC, in your browser, and reads your own installed copy of the game.
 
-Unofficial fan tool, not made or endorsed by Digital Extremes. Free. Version 0.9.0 beta.
+Unofficial fan tool, not made or endorsed by Digital Extremes. Free. Version 0.9.1 beta.
 
 ## What it does
 
@@ -28,7 +28,7 @@ It has been worked through in detail on Yareli, Oraxia, Valkyr Heirloom, Volt Pr
 
 ## First steps
 
-1. Download `Warframe-Export-App.zip` from the Releases page and unzip it somewhere you can write to, such as Documents.
+1. Download `Warframe-Export-App.zip` from the Releases page and unzip it into a short folder of your own, such as `C:\Warframe-Export-App`. Program Files won't work.
 2. Put `Warframe-Exporter-CLI_Windows.exe` in the `Tools` folder.
 3. Close Warframe and its launcher.
 4. Double-click `Start Warframe App.cmd`. The black window says what it found, and your browser opens the app.

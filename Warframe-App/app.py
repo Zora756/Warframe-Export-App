@@ -2,6 +2,7 @@
 
 Started by "Start Warframe App.cmd", with the Python inside Blender 4.3.
 """
+import http.client
 import json
 import secrets
 import subprocess
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import exporter
 import finder
 import quest
+import steady
 import trouble
 import unity
 from catalogue import SIDES, SIGILS, SLOTS, Catalogue
@@ -31,22 +33,52 @@ KEY = secrets.token_urlsafe(16)  # stops other web pages from pressing buttons h
 SAVED = exporter.DATA / "outfit.json"
 COLOUR_SETS = ("main", "attachments", "syandana")
 FILLABLE = ("primary", "secondary", "tertiary", "accents")  # areas that can hold a nebula
-state = {"catalogue": None, "problem": None, "busy": False, "lines": [], "result": None, "failed": None}
+state = {"catalogue": None, "problem": None, "advice": [], "busy": False, "lines": [], "result": None, "failed": None}
 lock = threading.Lock()
+loading = threading.Lock()
+
+
+def words(error):
+    """What the page says about an error: this app's own words as they are, Windows' errors explained."""
+    return str(error) if isinstance(error, (Problem, FormatError, ValueError)) else steady.explain(error)
+
+
+def unexpected(error):
+    traceback.print_exc()
+    exporter.LAST["fault"] = traceback.format_exc()
+    return steady.explain(error)
 
 
 def load():
+    if loading.acquire(blocking=False):  # two tabs may ask at once
+        try:
+            read_game()
+        finally:
+            loading.release()
+
+
+def read_game():
     try:
-        if finder.missing():
-            raise Problem(" ".join(finder.missing()))
+        # Looked for each time, so that whatever was missing can be put there while the app is open.
+        exporter.CACHE, exporter.CLI, exporter.BLENDER = finder.warframe(), finder.extractor(), finder.blender()
+        if finder.problem():
+            raise Problem(finder.problem())
+        stop = steady.cannot_write(exporter.DATA) or steady.short_of_room(exporter.ROOT)
+        if stop:
+            raise Problem(stop)
+        state["advice"] = [*filter(None, [exporter.check_extractor()]), *steady.advice(exporter.ROOT)]
         packages, languages = exporter.game_files()
         state["catalogue"] = Catalogue(Index(packages), read_names(languages))
         state["problem"] = None
-    except (Problem, FormatError) as error:
-        state["problem"] = str(error)
+    except (Problem, OSError, MemoryError) as error:
+        state["problem"] = words(error)
     except Exception as error:
-        traceback.print_exc()
-        state["problem"] = f"The game's item list could not be read ({error}). Close the game and its launcher, then start this app again."
+        if not isinstance(error, FormatError):
+            unexpected(error)
+        (exporter.DATA / "copied_from.txt").unlink(missing_ok=True)  # so the next try takes a fresh copy
+        state["problem"] = (f"The game's item list could not be read. {error}\nLet Warframe's launcher finish updating, close it, "
+                            "and start this app again. If that doesn't help, a game update has changed the list, and this app needs "
+                            "an update too. Look for a newer version where you got it.")
 
 
 def saved():
@@ -59,7 +91,7 @@ def saved():
 def save(**changes):
     exporter.DATA.mkdir(exist_ok=True)
     with lock:
-        SAVED.write_text(json.dumps({**saved(), **changes}, indent=1), encoding="utf-8")
+        steady.write(SAVED, json.dumps({**saved(), **changes}, indent=1))
 
 
 def split_by_frame():
@@ -132,8 +164,7 @@ def work(choice, budget, picker_only, decals, level):
     except (Problem, ValueError) as error:
         state["failed"] = str(error)
     except Exception as error:
-        traceback.print_exc()
-        state["failed"] = f"Something went wrong that this app didn't expect: {error}"
+        state["failed"] = unexpected(error)
     finally:
         state["busy"] = False
 
@@ -211,6 +242,8 @@ class Page(BaseHTTPRequestHandler):
             return self.reply(page.replace("/*KEY*/", KEY), "text/html")
         if url.path in LOOK:
             return self.reply((exporter.HERE / url.path[1:]).read_bytes(), LOOK[url.path])
+        if url.path == "/api/hello":  # a second start asks this, to tell this app from another program
+            return self.reply({"app": APP, "home": str(exporter.ROOT)})
         if url.path == "/api/status":
             try:
                 running = exporter.game_running()
@@ -220,7 +253,7 @@ class Page(BaseHTTPRequestHandler):
             return self.reply({"game": running, "latest": last and last.name,
                                "movement": bool(last) and (last / "my_movement.json").is_file(),
                                "unity": unity.status(), "ready": state["catalogue"] is not None,
-                               **{k: state[k] for k in ("problem", "busy", "lines", "result", "failed")}})
+                               **{k: state[k] for k in ("problem", "advice", "busy", "lines", "result", "failed")}})
         if url.path == "/api/catalogue":
             catalogue = state["catalogue"]
             if catalogue is None:
@@ -248,7 +281,7 @@ class Page(BaseHTTPRequestHandler):
             try:
                 return self.reply({"items": exporter.extra_parts(catalogue, frame, skin)})
             except (Problem, OSError) as error:
-                return self.reply({"error": str(error)}, code=409)
+                return self.reply({"error": words(error)}, code=409)
         if url.path == "/film":
             page = unity.film_page()
             if page is None:
@@ -295,6 +328,14 @@ class Page(BaseHTTPRequestHandler):
         self.reply("", code=404)
 
     def do_POST(self):
+        try:
+            self.answer_post()
+        except ConnectionError:
+            raise
+        except OSError as error:  # a full disk, a locked file
+            self.reply({"error": unexpected(error)}, code=409)
+
+    def answer_post(self):
         length = int(self.headers.get("Content-Length") or 0)
         if not self.local() or self.headers.get("X-Key") != KEY or length > 1_000_000:
             self.close_connection = True
@@ -317,7 +358,7 @@ class Page(BaseHTTPRequestHandler):
             folder = export_folder(parse_qs(url.query).get("export", [""])[0])
             if folder is None or not isinstance(data, dict) or not isinstance(data.get("parts"), list):
                 return self.reply({"error": "That is not a movement file for a finished export."}, code=400)
-            (folder / "my_movement.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+            steady.write(folder / "my_movement.json", json.dumps(data, indent=1))
             return self.reply({"ok": True})
         if self.path == "/api/unity":
             if state["busy"]:
@@ -326,16 +367,16 @@ class Page(BaseHTTPRequestHandler):
                 with lock:
                     unity.setup() if data.get("step") == "setup" else unity.ask(data.get("step"))
             except (Problem, OSError) as error:
-                return self.reply({"error": str(error)}, code=409)
+                return self.reply({"error": words(error)}, code=409)
             return self.reply({"ok": True})
         if self.path == "/api/trouble":
             choice = saved().get("choice", {})
             frame = choice.get("frame", "")
             try:
-                path = trouble.write(state["catalogue"], choice, colours(frame), state["failed"], exporter.LAST)
+                path = trouble.write(state["catalogue"], choice, colours(frame), state["failed"] or state["problem"], exporter.LAST)
             except OSError as error:
-                return self.reply({"error": f"The report could not be written ({error})."}, code=409)
-            subprocess.Popen(["explorer", "/select,", str(path)])
+                return self.reply({"error": f"The report could not be written. {steady.explain(error)}"}, code=409)
+            subprocess.Popen(f'explorer /select,"{path}"')
             return self.reply({"ok": True, "file": str(path)})
         if self.path == "/api/quest":
             return self.start_quest()
@@ -355,11 +396,10 @@ class Page(BaseHTTPRequestHandler):
         def run():
             try:
                 quest.build(state["lines"].append)
-            except (Problem, OSError) as error:
+            except Problem as error:
                 state["failed"] = str(error)
             except Exception as error:
-                traceback.print_exc()
-                state["failed"] = f"Something went wrong that this app didn't expect: {error}"
+                state["failed"] = unexpected(error)
             finally:
                 state["busy"] = False
 
@@ -393,26 +433,88 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = False  # on Windows, True would let two copies share the port
     daemon_threads = True
 
+    def handle_error(self, request, address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # a closed tab is no fault
+            super().handle_error(request, address)
+
+
+APP = "warframe-export"
+
+
+def who_has(port):
+    """Who answers on that port: "us" (this same app), "old" (an earlier version of it) or None."""
+    def ask(path):
+        talk = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+        try:
+            talk.request("GET", path)
+            return talk.getresponse().read(200_000)
+        finally:
+            talk.close()
+    try:
+        try:
+            hello = json.loads(ask("/api/hello"))
+            if hello.get("app") == APP:
+                return "us" if hello.get("home") == str(exporter.ROOT) else None
+        except (ValueError, AttributeError):
+            pass
+        return "old" if b"<title>Warframe export</title>" in ask("/") else None
+    except (OSError, http.client.HTTPException):
+        return None
+
+
+def open_door():
+    """The server, on the usual port or the next free one. None if this app is open already."""
+    global PORT
+    for port in (*range(PORT, min(PORT + 10, 65536)), 0):  # 0 lets Windows pick any
+        try:
+            server = Server(("127.0.0.1", port), Page)
+        except OSError:
+            owner = port and who_has(port)
+            if owner == "us":
+                PORT = port
+                return None
+            if owner == "old":
+                sys.exit("Another version of this app is still open. Close its black window first, then start this one again.")
+            continue
+        if port != PORT:
+            print(f"Another program already uses port {PORT}, so this app took {server.server_port}. Nothing is wrong.")
+        PORT = server.server_port
+        return server
+    sys.exit("Windows didn't let this app open a page for your browser, on any port. Security software can do that. "
+             "Look there for a message about Python or Blender.")
+
+
+def show_page(address):
+    try:
+        shown = webbrowser.open(address)
+    except (OSError, webbrowser.Error):
+        shown = False
+    if not shown:
+        print(f"No browser opened by itself. Open one and go to {address}", flush=True)
+
 
 def main():
-    address = f"http://127.0.0.1:{PORT}/"
+    steady.keep_window_awake()
     show = "--no-browser" not in sys.argv
-    try:
-        server = Server(("127.0.0.1", PORT), Page)
-    except OSError:
+    server = open_door()
+    address = f"http://127.0.0.1:{PORT}/"
+    if server is None:
         print("The app is already open, so its page is shown instead of starting a second one.")
         if show:
-            webbrowser.open(address)
+            show_page(address)
         return
     print(finder.report(), flush=True)
-    split_by_frame()
+    try:
+        split_by_frame()
+    except OSError:
+        pass  # read_game says what is wrong with the folder
     threading.Thread(target=load, daemon=True).start()
-    print(f"Warframe export app 0.9.0 beta is running at {address}\n\n"
+    print(f"Warframe export app 0.9.1 beta is running at {address}\n\n"
           "KEEP THIS WINDOW OPEN. It is the app itself. The page in your browser only shows it.\n"
           "Close it to stop the app. If the page stops responding, start the app again and reload the page.",
           flush=True)
     if show:
-        webbrowser.open(address)
+        show_page(address)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

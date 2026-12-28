@@ -1,10 +1,11 @@
-# Leave this alone unless the app says it cannot find something.
+# Leave this alone unless the app says it can't find something. Save the file after a change.
 # Write the path after the = sign, with no quotes needed. Lines starting with # are notes.
-# The folder Warframe is installed in (the one that holds Cache.Windows):
+# The folder Warframe is installed in, the one that holds Cache.Windows.
+# For example: warframe=D:\SteamLibrary\steamapps\common\Warframe
 warframe=
-# The folder Blender 4.3 is installed in:
+# The folder Blender 4.3 is in, the one that holds blender.exe:
 blender=
 # The extractor program, if you keep it outside the Tools folder:
 extractor=
-# Change only if another program already uses port 8765:
+# Normally not needed: if another program uses port 8765, the app takes the next free one.
 port=

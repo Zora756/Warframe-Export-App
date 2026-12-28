@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import exporter
+import steady
 import unity
 
 FOLDER = exporter.ROOT / "Trouble-Reports"
@@ -77,14 +78,18 @@ def write(catalogue, choice, colours, problem, last):
                 break
     out = ["WARFRAME APP TROUBLE REPORT", time.strftime("%Y-%m-%d %H:%M"), ""]
     out += plain_words(catalogue, choice, problem, lines, parts)
+    out += ["", "--- This PC ---", *steady.this_pc(exporter.ROOT), f"Warframe: {exporter.CACHE}",
+            f"Extractor: {exporter.CLI}", f"Blender: {exporter.BLENDER}"]
     out += ["", "--- Outfit ---", json.dumps(choice, indent=1), "", "--- Colors ---", json.dumps(colours, indent=1)]
     out += ["", "--- Pieces ---"] + [f"{p['id']}: {p['file']}" for p in parts]
     out += ["", "--- Blender ---"] + lines[-250:]
+    out += ["", "--- Extractor ---", *last.get("extractor", [])] if last.get("extractor") else []
+    out += ["", "--- Fault in the app ---", last["fault"]] if last.get("fault") else []
     for name in ("warframe_log.txt", "warframe_build_log.txt", "did_last.txt", "compile_log.txt"):
         found = tail(unity.reports() / name)
         if found:
             out += ["", f"--- Unity: {name} ---"] + found
     FOLDER.mkdir(exist_ok=True)
     path = FOLDER / f"trouble_{time.strftime('%Y%m%d-%H%M%S')}.txt"
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    path.write_text(steady.hide_person("\n".join(out) + "\n"), encoding="utf-8")
     return path
