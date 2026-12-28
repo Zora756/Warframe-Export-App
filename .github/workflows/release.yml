@@ -1,0 +1,26 @@
+# Publishes a release when the VERSION file on main changes. Nothing else starts it.
+# It uses no third-party or marketplace actions and no secrets.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    if: github.repository == 'Zora756/Warframe-Export-App' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the version named in VERSION
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q repo
+          cd repo
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          bash .github/release.sh
