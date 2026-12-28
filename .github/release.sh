@@ -25,9 +25,12 @@ has Warframe-App/app.py "Warframe export app $label is running"
 has Warframe-App/page.html ">$label</span>"
 has .github/release-notes.md "$label"
 
+title="Version $label"
+[[ -s .github/release-title.txt ]] && title=$(head -n 1 .github/release-title.txt)
+
 zip="${RUNNER_TEMP:-/tmp}/Warframe-Export-App.zip"
 git archive --format=zip --prefix=Warframe-Export-App/ -o "$zip" HEAD -- . \
   ':(exclude)README.md' ':(exclude).github' ':(exclude)VERSION'
 
 gh release create "$tag" "$zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-  --title "Version $label" --notes-file .github/release-notes.md "${flags[@]}"
+  --title "$title" --notes-file .github/release-notes.md "${flags[@]}"

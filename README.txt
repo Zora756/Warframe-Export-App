@@ -1,4 +1,4 @@
-WARFRAME EXPORT APP 0.9.1 beta
+WARFRAME EXPORT APP 0.9.2 beta
 ==============================
 
 Your warframe, your outfit, your colors, on your own body in VRChat.
@@ -16,19 +16,26 @@ the game's art, so don't pass them around.
 
 WHAT YOU NEED (Windows)
 -----------------------
-1. Warframe, installed and updated.
-2. Blender 4.3.2
-   https://download.blender.org/release/Blender4.3/
-   Other Blender versions are not supported. It may sit beside a newer one.
-3. Warframe-Exporter-CLI 2.17.1, by Puxtril (not included)
-   https://github.com/Puxtril/Warframe-Exporter/releases/tag/v2.17.1
-   Download Warframe-Exporter-CLI_Windows.exe and put it in the Tools folder.
-   Not Warframe-Exporter_Windows.zip: that is the version with a window.
-4. About 2 GB of free disk space to work in. Each export takes up to a quarter of
-   a GB and stays until you delete it from the Rigged folder.
+1. A PC with an Intel or AMD processor, and Warframe, installed and updated.
+2. About 4 GB of free disk space: 2 for getting the app ready, the rest to work in.
+   Each export takes up to a quarter of a GB and stays until you delete it from the
+   Rigged folder.
+
+The app also works with two free programs, and it gets them for you. The first time
+you start it, it looks for them, says what is missing, and asks before it downloads:
+- Blender 4.3.2 (386 MB), from download.blender.org
+- Warframe-Exporter-CLI 2.17.1 by Puxtril (2 MB), from the author's page on github.com
+Both go in this app's own Tools folder. Each file is compared with a fixed checksum
+before it is used. Neither is installed, no administrator is asked for, and a Blender
+you already have is left alone. Would you rather do it yourself? See BY HAND below.
+
+One exception: the extractor needs Microsoft's Visual C++ runtime, version 14.40 or
+newer. Many PCs have it. If yours doesn't, the app offers to get Microsoft's own
+installer (25 MB). That one does install something in Windows, so Windows asks for
+your permission, and it stays when you delete this app.
 
 Only for putting a warframe into VRChat:
-5. Unity 2022.3.22f1, exactly, and the VRChat SDK. The easiest way to get both is
+3. Unity 2022.3.22f1, exactly, and the VRChat SDK. The easiest way to get both is
    the VRChat Creator Companion: https://vrchat.com/home/download
    Make any avatar project in it once, so the SDK is fetched.
    For the Quest version, Unity also needs its Android Build Support.
@@ -42,12 +49,13 @@ FIRST STEPS
    such as C:\Warframe-Export-App. Don't run it from inside the zip. Program Files
    won't work, because Windows doesn't let programs write there. A OneDrive folder
    works, but OneDrive would then upload every export you make.
-2. Put the extractor in the Tools folder.
-3. Close Warframe AND its launcher. The app will not read the game while either runs.
-4. Double-click "Start Warframe App.cmd". The black window says what it found.
+2. Close Warframe AND its launcher. The app will not read the game while either runs.
+3. Double-click "Start Warframe App.cmd". If it asks to get Blender or the extractor,
+   press Y. Blender takes a few minutes on a normal connection, and only once. If you
+   close the window halfway, the next start carries on where it stopped.
    If Windows warns about a file from the internet, decide for yourself whether
    you trust where you got this. All of the app is readable text.
-5. Your browser opens the app. Pick a warframe and a look, then press Export.
+4. Your browser opens the app. Pick a warframe and a look, then press Export.
    The first time takes longer, because the game's item list is copied out.
    Results go in the Rigged folder.
 
@@ -57,6 +65,18 @@ Warframe is found by itself when Steam, Epic or its own launcher installed it, o
 any disk. If something was not found, the page and the black window say what, and
 what to do about it. Usually that means opening settings.txt and writing a folder on
 its line. The page looks again by itself every few seconds.
+
+
+BY HAND
+-------
+Only if the app can't fetch these, or you would rather not let it.
+- Blender 4.3.2, the edition for Intel and AMD processors (x64):
+  https://download.blender.org/release/Blender4.3/blender-4.3.2-windows-x64.msi
+  Blender's own page lists an edition for ARM processors first. That one doesn't run
+  on an Intel or AMD PC. Other versions don't work, but may sit beside this one.
+- The extractor: https://github.com/Puxtril/Warframe-Exporter/releases/tag/v2.17.1
+  Download Warframe-Exporter-CLI_Windows.exe and put it in the Tools folder.
+  Not Warframe-Exporter_Windows.zip: that is the version with a window.
 
 
 GOOD TO KNOW
@@ -75,16 +95,24 @@ IF SOMETHING GOES WRONG
 -----------------------
 The black window closes at once: start it again and read its last lines.
 
+The download stops or won't start: start the app again and press Y. It carries on
+where it stopped. If your network blocks it, see BY HAND above.
+
+Blender is here but doesn't run: it may be the edition for ARM processors, or damaged.
+Press Y when the app offers to get one of its own. Yours stays as it is.
+
 Windows says it protected your PC: that is its usual message for a file from the
 internet that few people have downloaded. Decide for yourself whether you trust
 where you got this. All of the app is readable text.
 
 The extractor is missing, or was there and is gone: virus protection may have taken
 it. Windows Security, Protection history, tells you. Whether to allow it is your
-decision.
+decision. After that, start the app again and it offers to get the extractor anew.
 
-The extractor needs the Visual C++ runtime: Microsoft offers it at
+The extractor needs a current Visual C++ runtime: start the app again and press Y when
+it offers it, or install it yourself from Microsoft:
 https://aka.ms/vs/17/release/vc_redist.x64.exe
+If it still complains afterward, restart Windows once.
 
 The app says it can't write in its folder: move the whole folder to a place of your
 own, such as C:\Warframe-Export-App.
@@ -100,18 +128,20 @@ folders on your PC, so read it before you send it to anyone.
 UPDATING FROM AN OLDER VERSION
 ------------------------------
 Close the old black window. Unzip the new version into a folder of its own, then copy
-these over from the old one if you want to keep them: the extractor in Tools,
+these over from the old one if you want to keep them: everything in Tools,
 settings.txt, Rigged, Export, Warframe-Unity, and the data folder in Warframe-App,
 which holds your outfits and colors.
 
 
 REMOVING IT
 -----------
-Delete the folder. Nothing is installed.
+Delete the folder. Only Microsoft's runtime stays, if the app installed it for you. Other
+programs may use it by then, so it's best left alone.
 
 
 CREDITS AND LICENSE
 -------------------
 Made by: Zora Peterson
-Extractor (downloaded separately): Warframe-Exporter by Puxtril.
+Extractor (not included, fetched from its author's page): Warframe-Exporter by Puxtril.
+Blender (not included, fetched from its own page): the Blender Foundation, blender.org.
 The app's own code is under the MIT License, see LICENSE.txt.

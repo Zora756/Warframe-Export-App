@@ -509,7 +509,7 @@ def main():
     except OSError:
         pass  # read_game says what is wrong with the folder
     threading.Thread(target=load, daemon=True).start()
-    print(f"Warframe export app 0.9.1 beta is running at {address}\n\n"
+    print(f"Warframe export app 0.9.2 beta is running at {address}\n\n"
           "KEEP THIS WINDOW OPEN. It is the app itself. The page in your browser only shows it.\n"
           "Close it to stop the app. If the page stops responding, start the app again and reload the page.",
           flush=True)

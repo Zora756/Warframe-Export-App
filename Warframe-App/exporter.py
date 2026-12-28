@@ -149,9 +149,11 @@ def note_extractor(code, game_path, output):
     """Keep what went wrong for the trouble report. A program that can't run at all is a reason to stop."""
     code &= 0xFFFFFFFF
     LAST["extractor"] = [*LAST["extractor"][-19:], f"{game_path}: ended with code {code:#x}. {output.strip()[-300:]}"]
-    if code == 0xC0000135:
-        raise Problem("The extractor needs a part of Windows that is missing on this PC, the Microsoft Visual C++ runtime. "
-                      "Microsoft offers it at https://aka.ms/vs/17/release/vc_redist.x64.exe. Install it and try again.")
+    # Before version 14.40 the runtime makes the extractor crash at once, even when it is only asked its version.
+    if code in (0xC0000135, 0xC0000139) or code == 0xC0000005 and game_path == "--version":
+        raise Problem("The extractor needs a current Microsoft Visual C++ runtime, and this PC has none or an older one. "
+                      "Microsoft offers it at https://aka.ms/vs/17/release/vc_redist.x64.exe. Install it, restart Windows "
+                      "if it asks for that, and try again.")
     if code == 0xC000001D:
         raise Problem("The extractor can't run on this PC, because its processor is too old for it.")
 

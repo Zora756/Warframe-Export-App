@@ -6,6 +6,7 @@ dates of Warframe's folders are checked here; no game file is opened.
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "settings.txt"
 BLENDER_VERSION = "4.3"
 EXTRACTOR_PAGE = "https://github.com/Puxtril/Warframe-Exporter/releases/tag/v2.17.1"
+EXTRACTOR_SIZE = 1833472  # version 2.17.1; the start file looks for the same
 MARK = "H.Misc.toc"  # a file every complete Cache.Windows folder has
 
 
@@ -137,6 +139,7 @@ def extractor():
     for place in places:
         found = sorted(f for f in (*place.glob("*.exe"), *place.glob("*/*.exe"))
                        if re.match(r"warframe[-_ ]?exporter[-_ ]?cli", f.name, re.I))
+        found.sort(key=lambda f: f.stat().st_size != EXTRACTOR_SIZE)  # a half download or another version comes last
         if found:
             return found[0]
     return places[0] / "Warframe-Exporter-CLI_Windows.exe"
@@ -146,7 +149,7 @@ def wrong_extractor():
     """The version with a window, or for Linux, or one of the project's zip files, if that is what is there."""
     if (ROOT / "Tools").is_dir():
         for file in sorted((ROOT / "Tools").iterdir()):
-            if file.name.lower().startswith("warframe-exporter"):
+            if file.name.lower().startswith("warframe-exporter") and file.suffix != ".part":  # .part: the start file's own
                 return file.name
     return None
 
@@ -166,7 +169,8 @@ def missing():
         wrong = wrong_extractor()
         lines.append((f"There is a {wrong} in the Tools folder, but this app needs the version for Windows without a window. "
                       if wrong else "The extractor is not here yet. ")
-                     + f"Download Warframe-Exporter-CLI_Windows.exe from {EXTRACTOR_PAGE} and put it in {ROOT / 'Tools'}. "
+                     + "The easy way: close the black window, start this app again and press Y, and it gets the right one. "
+                     f"By hand: download Warframe-Exporter-CLI_Windows.exe from {EXTRACTOR_PAGE} and put it in {ROOT / 'Tools'}. "
                      "If you did that and it is gone, virus protection may have taken it away. Windows Security, "
                      "Protection history, says so if it did.")
     cache = warframe()
@@ -199,3 +203,19 @@ def report():
     if wanting:
         lines.append("\nThe page in your browser says the same, and carries on by itself once everything is there.")
     return "\n".join(lines)
+
+
+def lacks_runtime():
+    """Does the extractor fail for want of a current Microsoft Visual C++ runtime? Asked by the start file."""
+    import ctypes
+    ctypes.windll.kernel32.SetErrorMode(0x8003)  # no error box from Windows; the start file explains it
+    try:
+        code = subprocess.run([str(extractor()), "--version"], capture_output=True, timeout=60,
+                              creationflags=subprocess.CREATE_NO_WINDOW).returncode & 0xFFFFFFFF
+    except (OSError, subprocess.SubprocessError):
+        return False  # missing or blocked, which the app itself explains
+    return code in (0xC0000135, 0xC0000139, 0xC0000005)  # missing, too old to have a function, too old and crashing
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["runtime"]:
+    sys.exit(3 if lacks_runtime() else 0)
